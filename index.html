@@ -8,10 +8,11 @@
 <meta name="theme-color" content="#07060b">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
-<link rel="stylesheet" href="css/base.css?v=3">
-<link rel="stylesheet" href="css/hud.css?v=3">
-<link rel="stylesheet" href="css/travel.css?v=3">
-<link rel="stylesheet" href="css/studio.css?v=3">
+<link rel="stylesheet" href="css/base.css?v=4">
+<link rel="stylesheet" href="css/hud.css?v=4">
+<link rel="stylesheet" href="css/travel.css?v=4">
+<link rel="stylesheet" href="css/studio.css?v=4">
+<link rel="stylesheet" href="css/homes.css?v=4">
 </head>
 <body>
 <div id="map" aria-label="Map"></div>
@@ -24,6 +25,14 @@
 <div id="credit"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a> · <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a></div>
 <div id="start"><b>NEON STREETS</b><span></span></div>
 <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous"></script>
-<script type="module" src="js/main.js?v=3"></script>
+<script>
+// If a file was lost on the way the page is loaded once more by itself; after that it says so
+function lost() {
+  try { if (!sessionStorage.getItem('neon-again')) { sessionStorage.setItem('neon-again', '1'); location.reload(); return; } } catch (e) { /* private window */ }
+  var s = document.getElementById('start'); if (s) s.innerHTML = '<b>NEON STREETS</b><button class="primary" onclick="location.reload()">Try again</button>';
+}
+setTimeout(function () { if (window.neon) { try { sessionStorage.removeItem('neon-again'); } catch (e) {} } else lost(); }, 12000);
+</script>
+<script type="module" src="js/main.js?v=4" onerror="lost()"></script>
 </body>
 </html>

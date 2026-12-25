@@ -281,6 +281,7 @@ const SIGNS = {
   stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
   menu: path('M4 7H20M4 12H20M4 17H20'),
   check: path('M5 12.25L10 17L19 7'),
+  home: path('M3.5 11.5L12 4L20.5 11.5') + path('M6 9.5V18.5A1.5 1.5 0 0 0 7.5 20H16.5A1.5 1.5 0 0 0 18 18.5V9.5') + path('M10 20V14.5H14V20'),
 };
 
 /** An interface sign as svg text; it takes the colour of the text around it. */

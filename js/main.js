@@ -1,9 +1,6 @@
 // Holds the parts together: the map, the current colours, the events between the parts. The rules are in CONTRACT.md.
-import { PALETTES, makeStyle } from './style.js?v=3';
-import { addIcons, svg } from './icons.js?v=3';
-import { startHud } from './hud.js?v=3';
-import { startTravel } from './travel.js?v=3';
-import { startStudio, readLink } from './studio.js?v=3';
+import { PALETTES, makeStyle } from './style.js?v=4';
+import { addIcons, svg } from './icons.js?v=4';
 
 const $ = (id) => document.getElementById(id);
 const PLACES = [['Ulaanbaatar', 106.9176, 47.9185, 15.2, 60, -18], ['Tokyo', 139.7005, 35.6595, 15.4, 62, 30], ['New York', -73.9857, 40.7484, 14.8, 62, 28],
@@ -50,12 +47,21 @@ app.map = new maplibregl.Map({
 });
 window.neon = app;
 const map = app.map;
-map.on('style.load', () => { addIcons(map, app.palette); app.emit('style'); });
+let styled = false, started = false;          // the parts hear of the style once both are there
+map.on('style.load', () => { styled = true; addIcons(map, app.palette); if (started) app.emit('style'); });
 map.on('styleimagemissing', (e) => { if (!map.hasImage(e.id)) map.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) }); });
 map.on('error', (e) => { if (e && e.error && !/AbortError/.test(e.error.name)) console.warn(e.error.message); });
 
-const parts = [['hud', startHud], ['travel', startTravel], ['studio', startStudio]];
-for (const [name, start] of parts) { try { start(app); } catch (e) { console.error(name, e); } }
+// Each part comes on its own and is asked for again if the network lost it: the map runs without it
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+async function part(name) {
+  for (let i = 0; i < 4; i++) {
+    try { return await import(`./${name}.js?v=4${i ? '&again=' + i : ''}`); } catch (e) { if (i === 3) console.error(name, e); else await pause(400 * (i + 1)); }
+  }
+  return {};
+}
+const [hud, travel, studio, homes] = await Promise.all(['hud', 'travel', 'studio', 'homes'].map(part));
+for (const start of [hud.startHud, travel.startTravel, studio.startStudio, homes.startHomes]) { if (start) try { start(app); } catch (e) { console.error(e); } }
 
 let city = 0;
 button('compass', 'Next city', () => {
@@ -76,6 +82,8 @@ const open = () => {
   setTimeout(() => cover.remove(), 900);
   if (!linked) map.flyTo({ zoom: first[3], pitch: first[4], bearing: first[5], duration: 3800, essential: true });
 };
-map.once('load', open);
+started = true;
+if (styled) app.emit('style');
+if (map.loaded()) open(); else map.once('load', open);
 setTimeout(open, 6000);
-try { readLink(app, hash); } catch (e) { console.warn(e); }
+try { if (studio.readLink) studio.readLink(app, hash); } catch (e) { console.warn(e); }
