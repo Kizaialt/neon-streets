@@ -240,7 +240,7 @@ export function startHud(app) {
   function nameOf(p) {
     const lang = app.settings?.lang;
     const own = lang && lang !== 'local' ? p[`name:${lang}`] || p[`name_${lang}`] : '';
-    return String(own || p.name || p['name:latin'] || '').trim();
+    return String(own || p.name || p['name:latin'] || '').replace(/[\u1800-\u18af\u202f\u200c\u200d]+/g, ' ').replace(/\s+/g, ' ').trim();
   }
 
   function vectorSources() {

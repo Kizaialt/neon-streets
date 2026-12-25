@@ -1,7 +1,7 @@
 # Neon Streets: how the parts fit together
 A static website (no build step, plain ES modules, served as files from GitHub Pages under a sub folder: only relative paths). The whole world as a night-time
-game map: near-black ground, purple 3D buildings, glowing pink avenues, round icons, a purple route, a radar. Original artwork only: no Rockstar or GTA
-names, logos, fonts or pictures anywhere. Looks: bold, minimal, Apple-like, exactly centred, works with a finger on a phone (360 px wide) and with a mouse.
+game map: near-black ground, purple 3D buildings, glowing pink avenues, round icons, a purple route, a radar. Original artwork only: no names,
+logos, fonts or pictures of any existing game. Looks: bold, minimal, Apple-like, exactly centred, works with a finger on a phone (360 px wide) and with a mouse.
 Font: `Inter, system-ui, sans-serif`. MapLibre GL JS 5 is loaded from a CDN as the global `maplibregl`. No other libraries.
 
 Data: vector tiles `https://tiles.openfreemap.org/planet` (OpenMapTiles schema: layers water, waterway, landcover, landuse, park, building (render_height,
