@@ -246,7 +246,7 @@ export function startTravel(app) {
     if (!f) return;
     const p = f.properties, kind = String(p.subclass || p.class || 'place').replace(/_/g, ' ');
     const sub = kind[0].toUpperCase() + kind.slice(1);
-    choose({ name: p.name || p['name:latin'] || sub, sub, lngLat: f.geometry.type === 'Point' ? f.geometry.coordinates.slice() : e.lngLat.toArray() });
+    choose({ name: (p.name || '').replace(/[\u1800-\u18af\u202f\u200c\u200d]+/g, ' ').replace(/\s+/g, ' ').trim() || p['name:latin'] || sub, sub, lngLat: f.geometry.type === 'Point' ? f.geometry.coordinates.slice() : e.lngLat.toArray() });
   });
   const held = ll => { if (nav || Date.now() - heldAt < 700) return; heldAt = Date.now(); choose(spot(ll)); };
   map.on('contextmenu', e => { e.preventDefault(); held(e.lngLat); });

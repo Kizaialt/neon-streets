@@ -140,10 +140,13 @@ export function makeStyle(palette, settings) {
   const dark = p.dark !== false;
   const glow = Math.max(0, Math.min(1, Number(s.glow) || 0)) * (dark ? 1 : 0.55);
   const tall = Math.max(0, Number.isFinite(Number(s.height)) ? Number(s.height) : 1);
+  // In Mongolia a name carries the old script behind the new one: it is cut where the first old letter comes
+  const whole = ['to-string', ['coalesce', get('name'), get('name_en')]];
+  const ends = Array.from({ length: 35 }, (_, i) => ['index-of', ' ' + String.fromCharCode(0x1820 + i), whole]);
+  const oneScript = ['let', 'end', ['min', ...ends.map((e) => ['case', ['<', e, 0], 9999, e])], ['slice', whole, 0, ['var', 'end']]];
   const name = s.lang === 'en'
     ? ['coalesce', get('name:en'), get('name_en'), get('name:latin'), get('name')]
-    // A few places carry two scripts in one name (Ulaanbaatar): there the plain one is taken
-    : ['case', ['all', ['has', 'name'], ['has', 'name:mn'], ['in', ['to-string', get('name:mn')], ['to-string', get('name')]]], get('name:mn'), ['coalesce', get('name'), get('name_en')]];
+    : ['case', ['has', 'name:nonlatin'], oneScript, ['coalesce', get('name'), get('name_en')]];
 
   const colour = {
     ...p,
