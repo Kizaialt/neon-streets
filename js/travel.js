@@ -1,5 +1,5 @@
 // Search, places, directions and driving. The position leaves the browser only as the start of a way the user asked for.
-import { svg } from './icons.js?v=7';
+import { svg } from './icons.js?v=8';
 
 const PHOTON = 'https://photon.komoot.io/api/';
 const VALHALLA = 'https://valhalla1.openstreetmap.de/route?json=';

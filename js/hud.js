@@ -1,6 +1,6 @@
 // The game display at the bottom left: a radar, two slim bars, and a card with the street you are in.
-import { makeStyle } from './style.js?v=7';
-import { svg, addIcons } from './icons.js?v=7';
+import { makeStyle } from './style.js?v=8';
+import { svg, addIcons } from './icons.js?v=8';
 
 const STEP = 50;            // the radar moves at most 20 times a second
 const LOOK = 500;           // the street is read at most twice a second

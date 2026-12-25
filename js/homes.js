@@ -1,6 +1,6 @@
 // Housing prices of Ulaanbaatar: coloured neighbourhoods and buildings, a bar to choose what is shown, and a panel with statistics,
 // a ranking and a comparison. Money in the files is in million tugrik. Texts from the files go in with textContent only.
-import { svg } from './icons.js?v=7';
+import { svg } from './icons.js?v=8';
 
 // Khoroos at the city's edge are mostly bare mountains: there only the buildings take the colour, not the land
 const mountains = (h) => h.kind === 'khoroo' && Array.isArray(h.box) && (h.box[2] - h.box[0]) * 74.6 * (h.box[3] - h.box[1]) * 111.2 > 14;
@@ -154,7 +154,7 @@ export function startHomes(app) {
 
   // ---------- the files
   function load() {
-    loading = loading || Promise.allSettled(['homes.json', 'blocks.json'].map((f) => fetch(new URL(f + '?v=7', DATA)).then((r) => { if (!r.ok) throw new Error(`${f} ${r.status}`); return r.json(); })))
+    loading = loading || Promise.allSettled(['homes.json', 'blocks.json'].map((f) => fetch(new URL(f + '?v=8', DATA)).then((r) => { if (!r.ok) throw new Error(`${f} ${r.status}`); return r.json(); })))
       .then(([homes, blocks]) => {
         if (homes.status !== 'fulfilled' || !Array.isArray(homes.value?.hoods)) { loading = null; throw homes.reason || new Error('homes.json'); }
         data = prepare(homes.value, blocks.status === 'fulfilled' && Array.isArray(blocks.value) ? blocks.value : []);
@@ -193,7 +193,7 @@ export function startHomes(app) {
   // Every building of the neighbourhoods, one time: columns, corners as running sums
   let buildings = null;
   function loadBuildings() {
-    buildings = buildings || load().then(() => fetch(new URL('buildings.json?v=7', DATA))).then((r) => { if (!r.ok) throw new Error(`buildings.json ${r.status}`); return r.json(); }).then((d) => {
+    buildings = buildings || load().then(() => fetch(new URL('buildings.json?v=8', DATA))).then((r) => { if (!r.ok) throw new Error(`buildings.json ${r.status}`); return r.json(); }).then((d) => {
       unpack(d); shape = null; tagged = []; last = '';
       const s = quiet(() => map.getSource('homes-b'));
       if (s) s.setData(solids());
@@ -255,7 +255,7 @@ export function startHomes(app) {
     mark: (ids) => { st.only = ids ? new Set([...ids].map(String)) : null; states(); },
   });
   const raws = new Map();
-  const adRows = (id) => { if (!raws.has(id)) raws.set(id, fetch(new URL(`ads/${encodeURIComponent(id)}.json?v=7`, DATA)).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((r) => (Array.isArray(r) ? r : [])).catch(() => { raws.delete(id); return []; })); return raws.get(id); };
+  const adRows = (id) => { if (!raws.has(id)) raws.set(id, fetch(new URL(`ads/${encodeURIComponent(id)}.json?v=8`, DATA)).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((r) => (Array.isArray(r) ? r : [])).catch(() => { raws.delete(id); return []; })); return raws.get(id); };
   async function loadAds(id) {
     if (adsOf.has(id)) return adsOf.get(id);
     adsOf.set(id, null);

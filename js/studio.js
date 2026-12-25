@@ -1,6 +1,6 @@
 // The studio: styles, colours, look, saving and pictures.
-import { PALETTES, makeStyle } from './style.js?v=7';
-import { svg, addIcons } from './icons.js?v=7';
+import { PALETTES, makeStyle } from './style.js?v=8';
+import { svg, addIcons } from './icons.js?v=8';
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const STORE = 'neon-streets.styles';
