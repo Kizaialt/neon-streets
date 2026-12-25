@@ -1,8 +1,10 @@
 // Housing prices of Ulaanbaatar: coloured neighbourhoods and buildings, a bar to choose what is shown, and a panel with statistics,
 // a ranking and a comparison. Money in the files is in million tugrik. Texts from the files go in with textContent only.
-import { svg } from './icons.js?v=5';
+import { svg } from './icons.js?v=6';
 
-const FIRST_HASH = typeof location === 'undefined' ? '' : location.hash; // before the map writes into it
+// Khoroos at the city's edge are mostly bare mountains: there only the buildings take the colour, not the land
+const mountains = (h) => h.kind === 'khoroo' && Array.isArray(h.box) && (h.box[2] - h.box[0]) * 74.6 * (h.box[3] - h.box[1]) * 111.2 > 14;
+const FIRST_HASH = globalThis.neonHash ?? (typeof location === 'undefined' ? '' : location.hash); // before the map writes into it
 const DATA = new URL('../data/ub/', import.meta.url);
 const CITY = [106.917, 47.9185];
 const NEAR = 14.2;                 // from here on a single building can be touched
@@ -152,7 +154,7 @@ export function startHomes(app) {
 
   // ---------- the files
   function load() {
-    loading = loading || Promise.allSettled(['homes.json', 'blocks.json'].map((f) => fetch(new URL(f + '?v=5', DATA)).then((r) => { if (!r.ok) throw new Error(`${f} ${r.status}`); return r.json(); })))
+    loading = loading || Promise.allSettled(['homes.json', 'blocks.json'].map((f) => fetch(new URL(f + '?v=6', DATA)).then((r) => { if (!r.ok) throw new Error(`${f} ${r.status}`); return r.json(); })))
       .then(([homes, blocks]) => {
         if (homes.status !== 'fulfilled' || !Array.isArray(homes.value?.hoods)) { loading = null; throw homes.reason || new Error('homes.json'); }
         data = prepare(homes.value, blocks.status === 'fulfilled' && Array.isArray(blocks.value) ? blocks.value : []);
@@ -191,7 +193,7 @@ export function startHomes(app) {
   // Every building of the neighbourhoods, one time: columns, corners as running sums
   let buildings = null;
   function loadBuildings() {
-    buildings = buildings || load().then(() => fetch(new URL('buildings.json?v=5', DATA))).then((r) => { if (!r.ok) throw new Error(`buildings.json ${r.status}`); return r.json(); }).then((d) => {
+    buildings = buildings || load().then(() => fetch(new URL('buildings.json?v=6', DATA))).then((r) => { if (!r.ok) throw new Error(`buildings.json ${r.status}`); return r.json(); }).then((d) => {
       unpack(d); shape = null; tagged = []; last = '';
       const s = quiet(() => map.getSource('homes-b'));
       if (s) s.setData(solids());
@@ -253,7 +255,7 @@ export function startHomes(app) {
     mark: (ids) => { st.only = ids ? new Set([...ids].map(String)) : null; states(); },
   });
   const raws = new Map();
-  const adRows = (id) => { if (!raws.has(id)) raws.set(id, fetch(new URL(`ads/${encodeURIComponent(id)}.json?v=5`, DATA)).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((r) => (Array.isArray(r) ? r : [])).catch(() => { raws.delete(id); return []; })); return raws.get(id); };
+  const adRows = (id) => { if (!raws.has(id)) raws.set(id, fetch(new URL(`ads/${encodeURIComponent(id)}.json?v=6`, DATA)).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((r) => (Array.isArray(r) ? r : [])).catch(() => { raws.delete(id); return []; })); return raws.get(id); };
   async function loadAds(id) {
     if (adsOf.has(id)) return adsOf.get(id);
     adsOf.set(id, null);
@@ -325,7 +327,7 @@ export function startHomes(app) {
     const areas = [], points = [];
     for (const h of data.hoods) {
       const v = value(h), c = h.colour;
-      areas.push({ type: 'Feature', id: h.at, properties: { hood: h.id, colour: c || none, edge: c ? mix(c, light, p.dark === false ? 0.45 : 0.5) : none, has: c ? 1 : 0, big: h.size }, geometry: { type: 'MultiPolygon', coordinates: h.parts } });
+      areas.push({ type: 'Feature', id: h.at, properties: { hood: h.id, colour: (mountains(h) ? none : c) || none, edge: c ? mix(c, light, p.dark === false ? 0.45 : 0.5) : none, has: c ? 1 : 0, big: h.size }, geometry: { type: 'MultiPolygon', coordinates: h.parts } });
       points.push({ type: 'Feature', id: h.at, properties: { hood: h.id, name: nameOf(h), value: c ? show(v, st.by, st.by === 'm' || st.by === 'price') : '', wide: Math.round(Math.sqrt(Math.max(...h.parts.map((x) => Math.abs(area(x[0])))) * 0.67) * 111000), n: -(value(h, 'n') || 0) }, geometry: { type: 'Point', coordinates: h.c } });
     }
     return [collection(areas), collection(points)];
