@@ -32,7 +32,7 @@ function short(v, exact) {
 const sum = (v) => (v < 1 ? `${Math.round(v * 1000)}K` : `${Number(v.toFixed(1))}M`);   // a budget: 150M, 1.5M, 800K
 const priced = (b) => b && num(b.m) !== null && b.m > 0 && b.cls !== 0;
 const tag = (b) => (b.cls === 2 ? `≈${short(b.m)}` : short(b.m));
-const per = (kind) => (kind === 'rent' ? 'a m² a month' : 'a m²');
+const per = (kind) => (kind === 'rent' ? 'per m² a month' : 'per m²');
 const nth = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
 const height = (f) => (num(f) && f > 0 ? (f < 6 ? 1 : f < 10 ? 2 : f < 15 ? 3 : 4) : 0);
 const HEIGHTS = ['', '1 to 5 floors', '6 to 9 floors', '10 to 14 floors', '15 floors and more'];
@@ -153,8 +153,8 @@ function answers() {                            // one large answer with a line 
   box.append(top, big, line);
   return { box, say(a, b, c) { top.textContent = a; big.textContent = b; line.textContent = c; } };
 }
-function key(list) {
-  const seen = [list.some((b) => b.cls === 1), list.some((b) => b.cls === 2)], k = el('p', 'hc-key');
+function key(list, dots) {                    // dots: the picture above shows round dots, full and pale
+  const seen = [list.some((b) => b.cls === 1), list.some((b) => b.cls === 2)], k = el('p', dots ? 'hc-key dots' : 'hc-key');
   if (seen[0]) k.append(el('span', 'solid', 'measured from ads'));
   if (seen[1]) k.append(el('span', 'hatch', '≈ estimated'));
   return k;
@@ -190,8 +190,7 @@ export function buildingCard(ctx, b) {
   const sale = kind === 'sale' ? b : other, rent = kind === 'sale' ? other : b, both = priced(sale) && priced(rent), guess = both && (sale.cls === 2 || rent.cls === 2);
   fact(kind === 'rent' ? 'Typical rent' : 'Typical flat', sure && num(b.price) ? short(b.price) : '');
   fact('Size', sure && num(b.size) ? `${Math.round(b.size)} m²` : '');
-  if (priced(other) && other.cls === 1 && num(other.price)) fact(kind === 'sale' ? 'Rent a month' : 'Price to buy', short(other.price));
-  else fact(kind === 'sale' ? 'Rent a m²' : 'To buy a m²', priced(other) ? tag(other) : '');
+  fact(kind === 'sale' ? 'Rent per m²' : 'Price per m²', priced(other) ? tag(other) : '');
   fact('Yield', both ? `${guess ? '≈' : ''}${((rent.m * 1200) / sale.m).toFixed(guess ? 0 : 1)}%` : '');
   fact('Floors', num(b.floors) ? String(b.floors) : '');
   fact('Built', num(b.year) ? String(b.year) : '');
@@ -203,7 +202,7 @@ export function buildingCard(ctx, b) {
     const up = 1 + list.filter((x) => x.m > b.m && x.i !== b.i).length, down = 1 + list.filter((x) => x.m < b.m && x.i !== b.i).length, high = up <= down, r = high ? up : down;
     const where = `${sure ? '' : 'about '}${r === 1 ? '' : `${nth(r)} `}${high ? 'dearest' : 'cheapest'} of ${whole(list.length)}`;
     const p = part('In its neighbourhood', where);
-    p.append(fit((W) => strip(W, b, list, num(s?.m), where)), key(list));
+    p.append(fit((W) => strip(W, b, list, num(s?.m), where)), key(list, true));
     box.append(p);
   }
 

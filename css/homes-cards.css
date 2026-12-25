@@ -64,6 +64,8 @@
 .hc-key span::before { content: ''; display: inline-block; width: 16px; height: 9px; margin-right: 6px; border-radius: 3px; border: 1px solid var(--accent); vertical-align: -.5px; }
 .hc-key .solid::before { background: var(--accent); }
 .hc-key .hatch::before { background: var(--hc-hatch); }
+.hc-key.dots span::before { width: 8px; height: 8px; border: 0; border-radius: 50%; background: var(--accent); vertical-align: 0; }
+.hc-key.dots .hatch::before { opacity: .42; }
 .hc-more { width: 100%; height: 44px; margin-top: 8px; border-radius: 22px; background: var(--line); font-weight: 600; }
 .hc .hc-more { font-size: 14px; font-weight: 600; }
 
@@ -119,3 +121,11 @@
 
 @media (max-width: 339px) { .hc-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 399px) { .hc-answer strong { font-size: 28px; } .hc-row { grid-template-columns: minmax(0, 1fr) 52px 54px; gap: 10px; } }
+
+/* phone, card half open: only the buttons that fit above it stay, and the map's credit keeps its distance */
+@media (max-width: 599px) {
+  body.homes-panel:has(.hm-panel.open:not(.low)) #side .round:not([aria-label="My position"], [aria-label="Studio"], [aria-label="Prices"]) { display: none; }
+  html body.homes-panel #credit { bottom: calc(52vh + 12px); bottom: calc(52dvh + 12px); }
+  html body.homes-panel:has(.hm-panel.low) #credit { bottom: calc(186px + var(--low)); }
+  html body.homes-panel:has(.hm-panel.full) #credit { top: var(--top); bottom: auto; line-height: 14px; }
+}

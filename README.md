@@ -3,7 +3,7 @@ Every city in the world as a neon game map: 3D buildings, round icons, a radar, 
 A static website without a build step. Open it through any web server: `python -m http.server` in this folder.
 
 - `js/style.js` the map style and its palettes, `js/icons.js` the icons, `js/hud.js` radar and street card, `js/travel.js` search and routes,
-  `js/studio.js` colours, links and pictures, `js/main.js` holds them together. How they fit: `CONTRACT.md`.
+  `js/studio.js` colours, links and pictures, `js/homes.js` and `js/homes-cards.js` the housing prices, `js/main.js` holds them together. How they fit: `CONTRACT.md`.
 - Map: [MapLibre GL JS](https://maplibre.org) (BSD-3-Clause). Data: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL), tiles by
   [OpenFreeMap](https://openfreemap.org), search by [Photon](https://photon.komoot.io), routes by [Valhalla on FOSSGIS](https://valhalla.openstreetmap.de).
   The credit on the map has to stay.

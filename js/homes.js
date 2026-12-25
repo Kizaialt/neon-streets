@@ -1,6 +1,6 @@
 // Housing prices of Ulaanbaatar: coloured neighbourhoods and buildings, a bar to choose what is shown, and a panel with statistics,
 // a ranking and a comparison. Money in the files is in million tugrik. Texts from the files go in with textContent only.
-import { svg } from './icons.js?v=6';
+import { svg } from './icons.js?v=7';
 
 // Khoroos at the city's edge are mostly bare mountains: there only the buildings take the colour, not the land
 const mountains = (h) => h.kind === 'khoroo' && Array.isArray(h.box) && (h.box[2] - h.box[0]) * 74.6 * (h.box[3] - h.box[1]) * 111.2 > 14;
@@ -24,7 +24,7 @@ const KIND_NAMES = { complex: 'Development', khoroolol: 'Khoroolol', area: 'Area
 const BY = {                       // what the map can show
   m: ['Per m²', 'Price per m²'], price: ['Flat', 'Whole flat'], change: ['Change', 'Change since the first month'], yield: ['Yield', 'Rent a year in percent of the price'], n: ['Ads', 'Number of ads'],
 };
-const SORTS = { m: 'Price per m²', price: 'Whole flat', change: 'Change', yield: 'Yield', n: 'Number of ads', size: 'Size', days: 'Days online', buildings: 'Buildings' };
+const SORTS = { m: 'Price per m²', price: 'Whole flat', change: 'Change', yield: 'Yield', n: 'Number of ads', size: 'Size', buildings: 'Buildings' };
 const DISTRICTS = { 'хан-уул': 'Khan-Uul', баянзүрх: 'Bayanzurkh', баянгол: 'Bayangol', сүхбаатар: 'Sukhbaatar', чингэлтэй: 'Chingeltei', сонгинохайрхан: 'Songinokhairkhan', налайх: 'Nalaikh', багануур: 'Baganuur', багахангай: 'Bagakhangai' };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const HIDE = ['places', 'place-suburb', 'place-district', 'house-number'];
@@ -154,7 +154,7 @@ export function startHomes(app) {
 
   // ---------- the files
   function load() {
-    loading = loading || Promise.allSettled(['homes.json', 'blocks.json'].map((f) => fetch(new URL(f + '?v=6', DATA)).then((r) => { if (!r.ok) throw new Error(`${f} ${r.status}`); return r.json(); })))
+    loading = loading || Promise.allSettled(['homes.json', 'blocks.json'].map((f) => fetch(new URL(f + '?v=7', DATA)).then((r) => { if (!r.ok) throw new Error(`${f} ${r.status}`); return r.json(); })))
       .then(([homes, blocks]) => {
         if (homes.status !== 'fulfilled' || !Array.isArray(homes.value?.hoods)) { loading = null; throw homes.reason || new Error('homes.json'); }
         data = prepare(homes.value, blocks.status === 'fulfilled' && Array.isArray(blocks.value) ? blocks.value : []);
@@ -193,7 +193,7 @@ export function startHomes(app) {
   // Every building of the neighbourhoods, one time: columns, corners as running sums
   let buildings = null;
   function loadBuildings() {
-    buildings = buildings || load().then(() => fetch(new URL('buildings.json?v=6', DATA))).then((r) => { if (!r.ok) throw new Error(`buildings.json ${r.status}`); return r.json(); }).then((d) => {
+    buildings = buildings || load().then(() => fetch(new URL('buildings.json?v=7', DATA))).then((r) => { if (!r.ok) throw new Error(`buildings.json ${r.status}`); return r.json(); }).then((d) => {
       unpack(d); shape = null; tagged = []; last = '';
       const s = quiet(() => map.getSource('homes-b'));
       if (s) s.setData(solids());
@@ -255,7 +255,7 @@ export function startHomes(app) {
     mark: (ids) => { st.only = ids ? new Set([...ids].map(String)) : null; states(); },
   });
   const raws = new Map();
-  const adRows = (id) => { if (!raws.has(id)) raws.set(id, fetch(new URL(`ads/${encodeURIComponent(id)}.json?v=6`, DATA)).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((r) => (Array.isArray(r) ? r : [])).catch(() => { raws.delete(id); return []; })); return raws.get(id); };
+  const adRows = (id) => { if (!raws.has(id)) raws.set(id, fetch(new URL(`ads/${encodeURIComponent(id)}.json?v=7`, DATA)).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((r) => (Array.isArray(r) ? r : [])).catch(() => { raws.delete(id); return []; })); return raws.get(id); };
   async function loadAds(id) {
     if (adsOf.has(id)) return adsOf.get(id);
     adsOf.set(id, null);
@@ -364,14 +364,21 @@ export function startHomes(app) {
     map.setFilter('homes-b-on', w.mine); map.setFilter('homes-b-lid-on', ['all', w.one, w.mine]);
     set('homes-b', 'opacity', zoom(13, 0, 13.8, w.dim)); set('homes-b-lid', 'opacity', zoom(14, 0, 14.6, w.dimLid));
   }
+  const given = {};                            // what the map has already: the same again would only make it work for nothing
+  const wordsOf = (d) => JSON.stringify(d.features.map((f) => f.properties));   // the shapes themselves never change
+  function give(id, d) {
+    const now = wordsOf(d);
+    if (given[id] !== now) { given[id] = now; map.getSource(id).setData(d); }
+  }
   let kept = [];                               // what the map looked like before, to put it back
   function draw() {
     if (!st.on || !styled || !data) return;
     quiet(() => {
       const [areas, points] = shapes();
       if (map.getSource('homes')) {
-        map.getSource('homes').setData(areas); map.getSource('homes-names').setData(points); colours();
+        give('homes', areas); give('homes-names', points); colours();
       } else {
+        given.homes = wordsOf(areas); given['homes-names'] = wordsOf(points);
         const p = app.palette, layers = map.getStyle().layers, day = p.dark === false;
         const dim = ['boolean', ['feature-state', 'dim'], false], seen = (v) => ['*', v, ['case', ['==', ['get', 'has'], 1], 1, 0.5], ['case', dim, 0.35, 1]];
         const first = (test) => layers.find(test)?.id, words = first((l) => l.type === 'symbol');
@@ -482,7 +489,7 @@ export function startHomes(app) {
     return { sure: v !== null, text: long ? [nr.length < 9 ? nr : '', text, b.floors ? `${b.floors}F` : ''].filter(Boolean).join(' · ') : text };
   }
   function choose(at, W, H, z) {
-    const low = small(), least = low ? 15 : 14.7, long = z >= (low ? 17 : 16.5), guesses = z > (low ? 15.7 : 15.4), most = low ? 26 : 60;
+    const low = small(), least = low ? 15 : 14.7, long = z >= (low ? 17 : 16.5), guesses = z > (low ? 15.7 : 15.4), close = z >= 16.5, most = close ? (low ? 44 : 120) : low ? 26 : 60;
     tagged = [];
     if (z < least) return;
     const v = map.getBounds(), found = [], x0 = Math.floor(v.getWest() / 0.003), x1 = Math.floor(v.getEast() / 0.003), y0 = Math.floor(v.getSouth() / 0.002), y1 = Math.floor(v.getNorth() / 0.002);
@@ -498,12 +505,17 @@ export function startHomes(app) {
     found.sort((a, b) => b[2] - a[2] || (a[2] ? (b[0][st.kind].n || 0) - (a[0][st.kind].n || 0) : (b[0].ground || 0) - (a[0].ground || 0)) || a[0].at - b[0].at);
     let soft = 0;
     for (const [b, q, rank] of found) {
-      const t = tagOf(b, long);
-      if (!t || (!t.sure && soft >= most / 2 && rank < 2)) continue;
-      const n = b[st.kind]?.n || 0, k = (t.sure ? (n >= 8 ? 1.16 : n >= 5 ? 1.08 : 1) : 1) * (b === overB ? 1.08 : 1), stem = t.sure ? 9 : 4, air = t.sure ? 5 : 14;
-      const w = (Math.round(width(t.text, t.sure ? 'one' : 'two')) + 18) * k, h = (t.sure ? 24 : 20) * k, x = q[0] - w / 2, y = q[1] - stem - h;
-      if (tagged.some((g) => x < g.x + g.w + air && x + w + air > g.x && y < g.y + g.h + air && y + h + air > g.y)) continue;
-      if (!t.sure && !rank && tagged.some((g) => g.text === t.text && g.b.hood === b.hood && Math.hypot(g.q[0] - q[0], g.q[1] - q[1]) < (z < 16 ? 160 : 60))) continue;
+      let t = tagOf(b, long);
+      if (!t || (!t.sure && soft >= (close ? most : most / 2) && rank < 2)) continue;
+      const n = b[st.kind]?.n || 0, k = (t.sure ? (n >= 8 ? 1.16 : n >= 5 ? 1.08 : 1) : 1) * (b === overB ? 1.08 : 1), stem = t.sure ? 9 : 4, air = t.sure ? 5 : close ? 8 : 14;
+      const h = (t.sure ? 24 : 20) * k, y = q[1] - stem - h;
+      let w = 0, x = 0;
+      const fits = () => {
+        w = (Math.round(width(t.text, t.sure ? 'one' : 'two')) + 18) * k; x = q[0] - w / 2;
+        return !tagged.some((g) => x < g.x + g.w + air && x + w + air > g.x && y < g.y + g.h + air && y + h + air > g.y);
+      };
+      if (!fits() && !(long && (t = tagOf(b, false)) && fits())) continue;   // no room for number and floors: the price alone
+      if (!close && !t.sure && !rank && tagged.some((g) => g.text === t.text && g.b.hood === b.hood && Math.hypot(g.q[0] - q[0], g.q[1] - q[1]) < (z < 16 ? 160 : 60))) continue;
       if (!t.sure) soft++;
       tagged.push({ b, x, y, w, h, k, stem, q, rank, ...t });
       if (tagged.length >= most) break;
@@ -535,7 +547,7 @@ export function startHomes(app) {
         pens.fillStyle = back; pens.fill();
         pens.fillStyle = ink(back);
       } else {
-        pens.fillStyle = on ? p.text : fade(p.bg, 0.72); pens.fill();
+        pens.fillStyle = on ? p.text : fade(p.bg, p.dark === false ? 0.9 : 0.72); pens.fill();
         pens.lineWidth = 1; pens.strokeStyle = fade(step, 0.7); pens.stroke();
         pens.fillStyle = on ? ink(p.text) : fade(p.label, 0.85);
       }
@@ -820,7 +832,7 @@ export function startHomes(app) {
     fact('Ads', show(s?.n, 'n'));
     fact('Live now', show(s?.live, 'n'));
     if (b) { fact('Floors', b.floors ? String(b.floors) : '–'); fact('Built', b.year ? String(b.year) : '–'); fact('Number', clean(b.nr) || '–'); fact('Yield', sure(b.sale) && sure(b.rent) && b.sale.m ? show((b.rent.m * 1200) / b.sale.m, 'yield') : '–'); }
-    else { fact('Days online', show((r === '0' ? s : h[st.kind])?.days, 'days')); fact('Yield', show(h.yield, 'yield')); fact('Floors', span(h.levels)); fact('Built', span(h.year)); }
+    else { fact('Buildings', show(value(h, 'buildings'), 'buildings')); fact('Yield', show(h.yield, 'yield')); fact('Floors', span(h.levels)); fact('Built', span(h.year)); }
     body.append(facts);
 
     if (num(s?.p25) !== null && num(s?.p75) !== null) part('Price range per m²', 'middle half of the ads').append(rangeChart([{ s }], city));
@@ -1050,7 +1062,7 @@ export function startHomes(app) {
       };
       const s = part('Numbers', '₮, median of the ads');
       line('Per m²', 'm', (h) => value(h, 'm')); line(st.kind === 'rent' ? 'Rent a month' : 'Whole flat', 'price', (h) => value(h, 'price')); line('Size', 'size', (h) => value(h, 'size'));
-      line('Change', 'change', (h) => value(h, 'change')); line('Yield a year', 'yield', (h) => value(h, 'yield')); line('Days online', 'days', (h) => value(h, 'days')); line('Ads', 'n', (h) => value(h, 'n'));
+      line('Change', 'change', (h) => value(h, 'change')); line('Yield a year', 'yield', (h) => value(h, 'yield')); line('Ads', 'n', (h) => value(h, 'n'));
       s.append(table);
       const rows = st.pins.map((h) => ({ name: nameOf(h), s: h[st.kind] })).filter((r) => num(r.s?.p25) !== null);
       if (rows.length > 1) part('Price range per m²', 'middle half, all rooms').append(rangeChart(rows, num(data.city?.[st.kind]?.m)));
