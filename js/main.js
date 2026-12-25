@@ -1,6 +1,6 @@
 // Holds the parts together: the map, the current colours, the events between the parts. The rules are in CONTRACT.md.
-import { PALETTES, makeStyle } from './style.js?v=4';
-import { addIcons, svg } from './icons.js?v=4';
+import { PALETTES, makeStyle } from './style.js?v=5';
+import { addIcons, svg } from './icons.js?v=5';
 
 const $ = (id) => document.getElementById(id);
 const PLACES = [['Ulaanbaatar', 106.9176, 47.9185, 15.2, 60, -18], ['Tokyo', 139.7005, 35.6595, 15.4, 62, 30], ['New York', -73.9857, 40.7484, 14.8, 62, 28],
@@ -56,7 +56,7 @@ map.on('error', (e) => { if (e && e.error && !/AbortError/.test(e.error.name)) c
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 async function part(name) {
   for (let i = 0; i < 4; i++) {
-    try { return await import(`./${name}.js?v=4${i ? '&again=' + i : ''}`); } catch (e) { if (i === 3) console.error(name, e); else await pause(400 * (i + 1)); }
+    try { return await import(`./${name}.js?v=5${i ? '&again=' + i : ''}`); } catch (e) { if (i === 3) console.error(name, e); else await pause(400 * (i + 1)); }
   }
   return {};
 }

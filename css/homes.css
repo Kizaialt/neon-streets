@@ -17,7 +17,7 @@
 .hm-seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
 .hm-seg.quiet button:not(:first-child) { opacity: .45; }
 .hm-low { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 18px; padding: 12px 4px 2px; }
-.hm-legend { height: 28px; }
+.hm-legend { height: 28px; cursor: pointer; border-radius: 6px; }
 .hm-steps { display: flex; gap: 2px; }
 .hm-steps i { flex: 1; height: 10px; }
 .hm-steps i:first-child { border-radius: 5px 0 0 5px; }
@@ -37,6 +37,8 @@
 .hm-title { flex: 1; min-width: 0; }
 .hm-title h2 { margin: 0; font-size: 21px; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .hm-title p { margin: 3px 0 0; font-size: 14px; line-height: 1.3; color: var(--soft); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hm-body .hc-building .hc-title { display: none; }   /* the panel's head already says it */
+.hm-more { flex: none; display: none; height: 44px; padding: 0 16px; border-radius: 22px; background: var(--line); font-size: 14px; font-weight: 600; }
 .hm-round { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--line); }
 .hm-round svg { width: 20px; height: 20px; display: block; }
 .hm-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 20px 22px; scrollbar-width: none; -webkit-mask-image: linear-gradient(transparent, #000 10px); mask-image: linear-gradient(transparent, #000 10px); }
@@ -199,6 +201,9 @@ body.clean .hm-bar *, body.clean .hm-panel * { pointer-events: none !important; 
   .hm-panel { top: auto; left: 0; right: 0; bottom: 0; width: 100%; height: 52vh; height: 52dvh; max-height: none; border-radius: 22px 22px 0 0; border-bottom: 0; transform: translateY(100%);
     transition: transform .32s cubic-bezier(.2, .8, .2, 1), height .3s cubic-bezier(.2, .8, .2, 1), visibility 0s .32s; opacity: 1; }
   .hm-panel.full { height: 92vh; height: 92dvh; }
+  .hm-panel.low { height: calc(174px + var(--low)); }
+  .hm-panel.low .hm-body { overflow: hidden; }
+  .hm-panel.low .hm-more { display: block; }
   .hm-head { padding: 24px 16px 10px 20px; touch-action: none; cursor: grab; }
   .hm-head::before { content: ''; position: absolute; top: 8px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: var(--soft); opacity: .6; }
   .hm-body { padding-bottom: calc(26px + var(--low)); }

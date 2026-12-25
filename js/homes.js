@@ -1,14 +1,18 @@
 // Housing prices of Ulaanbaatar: coloured neighbourhoods and buildings, a bar to choose what is shown, and a panel with statistics,
 // a ranking and a comparison. Money in the files is in million tugrik. Texts from the files go in with textContent only.
-import { svg } from './icons.js?v=4';
+import { svg } from './icons.js?v=5';
 
 const FIRST_HASH = typeof location === 'undefined' ? '' : location.hash; // before the map writes into it
 const DATA = new URL('../data/ub/', import.meta.url);
 const CITY = [106.917, 47.9185];
-const NEAR = 14.6;                 // from here on single buildings count
-const STEPS = {                    // even steps of lightness, also for colour-blind eyes; on a light map more is darker
-  dark: ['#43309c', '#7434b8', '#ad3fb4', '#e2588f', '#fb8f63', '#ffd56b'],
-  light: ['#ffc24d', '#f98a4e', '#e2557f', '#b03a9c', '#722c9c', '#3a1f78'],
+const NEAR = 14.2;                 // from here on a single building can be touched
+const STEPS = {                    // cheap to dear: even steps of lightness, also for colour-blind eyes; on a light map more is darker
+  night: ['#5a45c4', '#8d47cf', '#c455c0', '#ee6f98', '#fb9d6c', '#ffdc85'],
+  sunset: ['#6a49c0', '#9f49bd', '#d0529f', '#f0707a', '#fb9f5f', '#ffe08a'],
+  ocean: ['#3a62c4', '#2a86c4', '#22a9b5', '#4fc795', '#a6de72', '#fff08a'],
+  gold: ['#7a5648', '#a0673f', '#c07f36', '#d99f3c', '#eec45f', '#fff0b8'],
+  mono: ['#5c5c64', '#74747c', '#9898a0', '#b6b6bd', '#d6d6db', '#ffffff'],
+  day: ['#f0a92e', '#ec7d4a', '#d9527a', '#a83c98', '#6f2f9c', '#3a1f78'],
 };
 const TURNS = {                    // less than nothing is blue, more than nothing is warm
   dark: ['#63cbff', '#3a86c8', '#2c5384', '#8c4a60', '#e0647c', '#ffb070'],
@@ -24,6 +28,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const HIDE = ['places', 'place-suburb', 'place-district', 'house-number'];
 const SIGNS = {
   plus: 'M12 5V19M5 12H19', check: 'M5 12.25L10 17L19 7', link: 'M10 14L14 10M8.5 11.5L6.3 13.7A3.6 3.6 0 0 0 11.4 18.8L13.6 16.6M15.5 12.5L17.7 10.3A3.6 3.6 0 0 0 12.6 5.2L10.4 7.4',
+  city: 'M4 20V10L10 7V20M10 20V4L20 8.5V20M3 20H21M14 11.5H16M14 15.5H16',
   rank: 'M5 6H19M5 12H14.5M5 18H10', compare: 'M6 19V10M12 19V5M18 19V13', up: 'M12 19V6M6.5 11L12 5.5L17.5 11', down: 'M12 5V18M6.5 13L12 18.5L17.5 13',
 };
 
@@ -59,7 +64,8 @@ function show(v, by, unit = true) {           // a number the way people read it
 function rgb(hex) { return [1, 3, 5].map((i) => parseInt(String(hex).slice(i, i + 2), 16) || 0); }
 function mix(a, b, t) { const x = rgb(a), y = rgb(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join(''); }
 const fade = (hex, a) => `rgba(${rgb(hex).join(',')},${a})`;
-const ink = (hex) => { const [r, g, b] = rgb(hex); return 0.299 * r + 0.587 * g + 0.114 * b > 128 ? '#170d22' : '#ffffff'; };
+const light = (hex) => { const [r, g, b] = rgb(hex).map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const ink = (hex) => (1.05 / (light(hex) + 0.05) >= (light(hex) + 0.05) / 0.0595 ? '#ffffff' : '#170d22');   // the stronger contrast of the two
 const monthName = (m, long) => { const n = MONTHS[Number(String(m).slice(5, 7)) - 1] || ''; return long ? `${n} ${String(m).slice(0, 4)}` : n.slice(0, 3); };
 const clean = (t) => String(t ?? '').replace(/\s+/g, ' ').trim();
 
@@ -137,16 +143,16 @@ function wider(r, metres) {                    // a building a little larger tha
 const middle = (r) => { let x = 0, y = 0; for (let i = 1; i < r.length; i++) { x += r[i][0]; y += r[i][1]; } return [x / (r.length - 1), y / (r.length - 1)]; };
 
 export function startHomes(app) {
-  const { map } = app;
+  const { map } = app, ENDING = new URL(import.meta.url).search;
   const side = document.getElementById('side');
-  const st = { on: false, kind: 'sale', rooms: '0', by: 'm', view: '', hood: null, block: null, pins: [], sort: 'm', down: true, listDown: true, listAll: false, back: '' };
-  let data = null, loading = null, styled = false, scale = { cuts: [], colours: [] }, near = false;
+  const st = { on: false, kind: 'sale', rooms: '0', by: 'm', view: '', hood: null, block: null, only: null, pins: [], sort: 'm', down: true, listDown: true, listAll: false, back: '' };
+  let data = null, loading = null, styled = false, scale = { cuts: [], colours: [] }, cards = null;
   const adsOf = new Map();                     // hood id -> list of ads, null while loading, false when there is no file
   const roomsOf = new Map();                   // block id -> its numbers by kind and rooms
 
   // ---------- the files
   function load() {
-    loading = loading || Promise.allSettled(['homes.json', 'blocks.json'].map((f) => fetch(new URL(f, DATA)).then((r) => { if (!r.ok) throw new Error(`${f} ${r.status}`); return r.json(); })))
+    loading = loading || Promise.allSettled(['homes.json', 'blocks.json'].map((f) => fetch(new URL(f + '?v=5', DATA)).then((r) => { if (!r.ok) throw new Error(`${f} ${r.status}`); return r.json(); })))
       .then(([homes, blocks]) => {
         if (homes.status !== 'fulfilled' || !Array.isArray(homes.value?.hoods)) { loading = null; throw homes.reason || new Error('homes.json'); }
         data = prepare(homes.value, blocks.status === 'fulfilled' && Array.isArray(blocks.value) ? blocks.value : []);
@@ -156,19 +162,22 @@ export function startHomes(app) {
   }
   function prepare(d, blocks) {
     const byId = new Map(), blockById = new Map();
-    const hoods = d.hoods.map((h) => ({ ...h, rings: rings(h?.ring) })).filter((h) => h.rings && h.id != null && Array.isArray(h.c));
+    // the land of a neighbourhood can lie in several pieces; each piece is a list of rings (the outer one, then its holes)
+    const hoods = d.hoods.map((h) => ({ ...h, parts: (Array.isArray(h?.rings) && h.rings.length ? h.rings : [h?.ring]).map((r) => rings(r)).filter(Boolean) })).filter((h) => h.parts.length && h.id != null && Array.isArray(h.c));
     hoods.forEach((h, i) => {
       for (const s of [h.sale, h.rent]) if (s && !(s.days > 0)) s.days = null;   // nought days means it was seen once only
-      h.id = String(h.id); h.at = i + 1; h.blocks = []; h.size = Math.abs(area(h.rings[0]));
+      h.id = String(h.id); h.at = i + 1; h.blocks = []; h.size = h.parts.reduce((s, p) => s + Math.abs(area(p[0])), 0);
       h.find = [h.name, h.latin, ...(Array.isArray(h.aliases) ? h.aliases : [])].map(skeleton).filter(Boolean);
       byId.set(h.id, h);
     });
     // a big neighbourhood gets a hole where a small one lies in it: colours never mix
     const small = hoods.slice().sort((a, b) => a.size - b.size);
     small.forEach((h, i) => {
-      const parent = small.slice(i + 1).find((g) => g.rings[0].length > 3 && h.box && g.box && h.box[0] >= g.box[0] && h.box[1] >= g.box[1] && h.box[2] <= g.box[2] && h.box[3] <= g.box[3]
-        && h.rings[0].every((p) => inside(p, g.rings[0])) && !g.rings.slice(1).some((r) => inside(h.c, r)));
-      if (parent) parent.rings = [...parent.rings, h.rings[0]];
+      for (const p of h.parts.map((x) => x[0])) {
+        const mine = small.slice(i + 1).find((g) => g.box && h.box && p[0][0] >= g.box[0] && p[0][1] >= g.box[1] && p[0][0] <= g.box[2] && p[0][1] <= g.box[3] && g.parts.some((x) => p.every((q) => inside(q, x[0]))));
+        const piece = mine?.parts.find((x) => p.every((q) => inside(q, x[0])));
+        if (piece && !piece.slice(1).some((r) => inside(p[0], r))) piece.push(p);
+      }
     });
     const list = [];
     for (const b of blocks) {
@@ -177,16 +186,81 @@ export function startHomes(app) {
       const block = { ...b, at: list.length, rings: r, c: middle(r[0]), wide: quiet(() => wider(r[0], 0.7), r[0]), floors: num(b.levels) };
       list.push(block); blockById.set(b.id, block); byId.get(String(b.hood))?.blocks.push(block);
     }
-    return { ...d, hoods, blocks: list, byId, blockById };
+    return { ...d, hoods, blocks: list, byId, blockById, cells: gridOf(list), full: false };
   }
+  // Every building of the neighbourhoods, one time: columns, corners as running sums
+  let buildings = null;
+  function loadBuildings() {
+    buildings = buildings || load().then(() => fetch(new URL('buildings.json?v=5', DATA))).then((r) => { if (!r.ok) throw new Error(`buildings.json ${r.status}`); return r.json(); }).then((d) => {
+      unpack(d); shape = null; tagged = []; last = '';
+      const s = quiet(() => map.getSource('homes-b'));
+      if (s) s.setData(solids());
+      if (st.on) { colours(); states(); force(); render(); }
+    }).catch((e) => { console.warn('homes', e?.message || e); setTimeout(() => { buildings = null; }, 20000); });
+    return buildings;
+  }
+  function unpack(d) {
+    const list = [], byBlock = new Map(), hoods = d.hoods.map((id) => data.byId.get(String(id))), old = st.block?.id;
+    const money = (m, c, n, p, s) => (c && m ? { m, cls: c, n: n || 0, price: p || null, size: s || null } : null);
+    for (const h of data.hoods) { h.blocks = []; h.all = []; }
+    for (let i = 0; i < d.id.length; i++) {
+      const g = d.g[i], h = hoods[d.h[i]];
+      if (!h || !g || g.length < 6) continue;
+      let x = d.o[0] + g[0], y = d.o[1] + g[1];
+      const ring = [[x / 1e6, y / 1e6]];
+      for (let k = 2; k < g.length; k += 2) { x += g[k]; y += g[k + 1]; ring.push([x / 1e6, y / 1e6]); }
+      ring.push(ring[0].slice());
+      const b = { at: list.length, id: d.id[i], hood: h.id, res: d.res[i], nr: d.nr[i] ? String(d.nr[i]) : '', name: d.nm?.[i] || '', floors: d.fl[i] || null, year: d.yr[i] || null, ring, c: middle(ring), ground: Math.abs(area(ring)),
+        month: d.t[i] ? `${2026 + Math.floor(d.t[i] / 12)}-${String((d.t[i] % 12) + 1).padStart(2, '0')}` : null,
+        sale: money(d.sm[i] / 1000, d.sc[i], d.sn[i], d.sp[i] / 10, d.ss[i]), rent: money(d.rm[i] / 1e5, d.rc[i], d.rn[i], d.rp[i] / 100, d.rs[i]) };
+      list.push(b); byBlock.set(b.id, b); h.all.push(b);
+      if (b.sale?.cls === 1 || b.rent?.cls === 1) h.blocks.push(b);
+    }
+    for (const h of data.hoods) { const f = h.all.filter((b) => b.res && b.floors).map((b) => b.floors); h.usual = f.length > 4 ? clamp(Math.round(median(f)), 2, 12) : 5; }
+    Object.assign(data, { blocks: list, blockById: byBlock, cells: gridOf(list), full: true });
+    if (old) st.block = byBlock.get(old) || st.block;
+  }
+  function gridOf(list) {                      // squares of about 200 metres, so that labels only look at what is near
+    const cells = new Map();
+    for (const b of list) { const k = `${Math.floor(b.c[0] / 0.003)}|${Math.floor(b.c[1] / 0.002)}`; if (cells.has(k)) cells.get(k).push(b); else cells.set(k, [b]); }
+    return cells;
+  }
+  let shape = null;                            // the buildings as the map wants them; colours are not in here
+  function solids() {
+    if (shape) return shape;
+    shape = collection(data.blocks.map((b) => {
+      const h = data.byId.get(String(b.hood)), r = b.ring && !Array.isArray(b.ring[0][0]) ? b.ring : b.rings[0];
+      b.high = b.floors ? b.floors * 3.66 + 1.4 : b.res === 0 ? 5.5 : (h?.usual || 5) * 3.66 + 1.4;
+      return { type: 'Feature', properties: { i: b.at, h: h?.at || 0, t: Math.round(b.high * 10) / 10, s: b.sale ? b.sale.cls || 1 : 0, r: b.rent ? b.rent.cls || 1 : 0 }, geometry: { type: 'Polygon', coordinates: [quiet(() => wider(r, 0.7), r)] } };
+    }));
+    return shape;
+  }
+  import(`./homes-cards.js${ENDING}`).then((m) => {
+    cards = m;
+    if (!document.querySelector('link[href*="homes-cards.css"]')) { const l = el('link'); l.rel = 'stylesheet'; l.href = new URL(`../css/homes-cards.css${ENDING}`, import.meta.url).href; document.head.append(l); }
+    if (st.on && data) render();
+  }).catch(() => { cards = null; });
+  function asB(b, kind = st.kind) {            // what the cards of homes-cards.js are given
+    const of = (s) => ({ m: s?.m ?? null, cls: s ? s.cls || 1 : 0, n: s?.n || 0, price: s?.price ?? null, size: s?.size ?? null });
+    return { i: b.at, id: b.id, hood: b.hood, res: b.res ?? 1, nr: b.nr || '', name: clean(b.name), floors: b.floors || null, year: b.year || null, month: b.month || null, c: b.c, ...of(b[kind]), other: of(b[kind === 'sale' ? 'rent' : 'sale']) };
+  }
+  const ctx = () => ({
+    homes: data, kind: st.kind, palette: app.palette,
+    ads: (id) => adRows(String(id)), buildings: (id) => (data.byId.get(String(id))?.all || data.byId.get(String(id))?.blocks || []).map((b) => asB(b)),
+    open: (id) => { const h = data.byId.get(String(id)); if (h) openHood(h, true); }, fly: (c) => map.flyTo({ center: c, zoom: Math.max(16, map.getZoom()), duration: 1400, essential: true }),
+    openBuilding: (b) => { const x = data.blockById.get(b?.id); if (x) openBlock(x, true); },
+    hover: (b) => { const x = b ? data.blockById.get(b.id) : null; if (x !== overB) { overB = x || null; states(); force(); } },
+    mark: (ids) => { st.only = ids ? new Set([...ids].map(String)) : null; states(); },
+  });
+  const raws = new Map();
+  const adRows = (id) => { if (!raws.has(id)) raws.set(id, fetch(new URL(`ads/${encodeURIComponent(id)}.json?v=5`, DATA)).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((r) => (Array.isArray(r) ? r : [])).catch(() => { raws.delete(id); return []; })); return raws.get(id); };
   async function loadAds(id) {
     if (adsOf.has(id)) return adsOf.get(id);
     adsOf.set(id, null);
     try {
-      const r = await fetch(new URL(`ads/${encodeURIComponent(id)}.json`, DATA));
-      if (!r.ok) throw new Error(r.status);
-      const raw = await r.json(), list = [];
-      for (const a of Array.isArray(raw) ? raw : []) {
+      const raw = await adRows(id), list = [];
+      if (!raws.has(id)) throw new Error('ads');
+      for (const a of raw) {
         if (!Array.isArray(a) || num(a[4]) === null) continue;
         list.push({ kind: a[0] ? 'rent' : 'sale', month: /^\d{4}-\d\d$/.test(a[1]) ? a[1] : '', rooms: num(a[2]) ? String(clamp(Math.round(a[2]), 1, 4)) : '', real: num(a[2]), size: num(a[3]), price: a[4], m: num(a[5]), live: !!a[6], block: a[7] || 0 });
       }
@@ -208,9 +282,11 @@ export function startHomes(app) {
     if (room === '0' || by === 'change' || by === 'days') return num(s[by]);
     return num(s.rooms?.[room]?.[by]);
   }
-  function blockValue(b) {
+  const sure = (s) => !!s && s.cls !== 2;      // three ads or more in the building itself
+  function blockValue(b) {                     // only what is measured
+    if (!sure(b[st.kind]) && rooms() === '0') return null;
     if (st.by === 'change') return null;
-    if (st.by === 'yield') return b.sale && b.rent && num(b.sale.m) && num(b.rent.m) !== null ? (b.rent.m * 1200) / b.sale.m : null;
+    if (st.by === 'yield') return b.sale && b.rent && sure(b.sale) && sure(b.rent) && num(b.sale.m) && num(b.rent.m) !== null ? (b.rent.m * 1200) / b.sale.m : null;
     const s = rooms() === '0' ? b[st.kind] : roomsOf.get(`${b.id}|${st.kind}|${rooms()}`);
     return s ? num(s[st.by]) : null;
   }
@@ -226,7 +302,7 @@ export function startHomes(app) {
       const wide = quantile(v.map(Math.abs).sort(asc), 0.65) || 4, one = Math.max(1, Math.round(wide / 1.5));
       return { cuts: [-2 * one, -one, 0, one, 2 * one], colours: TURNS[dark ? 'dark' : 'light'] };
     }
-    const colours = STEPS[dark ? 'dark' : 'light'];
+    const colours = STEPS[app.palette.id] || STEPS[dark ? 'night' : 'day'];
     for (const n of [2, 3, 4]) {
       const cuts = [1, 2, 3, 4, 5].map((i) => digits(quantile(v, i / 6) || 0, n));
       if (new Set(cuts).size === 5) return { cuts, colours };
@@ -235,53 +311,89 @@ export function startHomes(app) {
     return { cuts, colours: cuts.length ? Array.from({ length: cuts.length + 1 }, (_, i) => colours[Math.round((i * 5) / cuts.length)]) : [colours[3]] };
   }
   const colourOf = (v, s = scale) => (num(v) === null ? null : s.colours[s.cuts.filter((c) => v >= c).length]);
-  let blockScale = scale;
 
   // ---------- on the map
   const zoom = (...stops) => ['interpolate', ['linear'], ['zoom'], ...stops];
   const collection = (features) => ({ type: 'FeatureCollection', features });
   function rescale() {
     scale = makeScale(data.hoods.map((h) => value(h)));
-    blockScale = st.by === 'n' ? makeScale(data.blocks.map(blockValue)) : scale;
+    for (const h of data.hoods) h.colour = colourOf(value(h));
   }
   function shapes() {
     rescale();
     const p = app.palette, none = mix(p.bg, p.soft, p.dark === false ? 0.3 : 0.22), light = p.dark === false ? p.text : '#ffffff';
-    const areas = [], points = [], blocks = [];
+    const areas = [], points = [];
     for (const h of data.hoods) {
-      const v = value(h), c = colourOf(v);
-      areas.push({ type: 'Feature', id: h.at, properties: { hood: h.id, colour: c || none, edge: c ? mix(c, light, p.dark === false ? 0.45 : 0.5) : none, has: c ? 1 : 0, big: h.size }, geometry: { type: 'Polygon', coordinates: h.rings } });
-      points.push({ type: 'Feature', id: h.at, properties: { hood: h.id, name: nameOf(h), value: c ? show(v, st.by, st.by === 'm' || st.by === 'price') : '', wide: Math.round(Math.sqrt(h.size * 0.67) * 111000), n: -(value(h, 'n') || 0) }, geometry: { type: 'Point', coordinates: h.c } });
+      const v = value(h), c = h.colour;
+      areas.push({ type: 'Feature', id: h.at, properties: { hood: h.id, colour: c || none, edge: c ? mix(c, light, p.dark === false ? 0.45 : 0.5) : none, has: c ? 1 : 0, big: h.size }, geometry: { type: 'MultiPolygon', coordinates: h.parts } });
+      points.push({ type: 'Feature', id: h.at, properties: { hood: h.id, name: nameOf(h), value: c ? show(v, st.by, st.by === 'm' || st.by === 'price') : '', wide: Math.round(Math.sqrt(Math.max(...h.parts.map((x) => Math.abs(area(x[0])))) * 0.67) * 111000), n: -(value(h, 'n') || 0) }, geometry: { type: 'Point', coordinates: h.c } });
     }
-    const tall = app.settings.buildings === false ? 0 : num(app.settings.height) ?? 1;
-    for (const b of data.blocks) {
-      b.value = blockValue(b); b.colour = colourOf(b.value, blockScale);
-      b.high = tall ? ((b.floors || 5) * 3.66 + 1.4) * tall : 0.5;
-      if (b.colour) blocks.push({ type: 'Feature', properties: { block: b.id, colour: b === st.block ? p.text : b.colour, high: b.high }, geometry: { type: 'Polygon', coordinates: [b.wide] } });
+    return [collection(areas), collection(points)];
+  }
+  // One colour for a neighbourhood and all its buildings: full where the building has its own price, calmer where it is worked out
+  const flag = () => (st.kind === 'rent' ? 'r' : 's');
+  function tint(change) {
+    const groups = {}, out = [];
+    for (const h of data.hoods) if (h.colour) (groups[h.colour] = groups[h.colour] || []).push(h.at);
+    for (const c in groups) out.push(groups[c], change(c));
+    return out.length ? ['match', ['get', 'h'], ...out, blank()] : blank();
+  }
+  const blank = () => (app.palette.dark === false ? '#e2d9cc' : mix(app.palette.bg, app.palette.soft, 0.24));
+  function paints() {
+    const p = app.palette, day = p.dark === false, tall = app.settings.buildings === false ? 0 : num(app.settings.height) ?? 1, one = ['==', ['get', flag()], 1];
+    const body = ['let', 'c', ['to-color', ['case', one, tint((c) => c), tint((c) => mix(c, p.bg, day ? 0.3 : 0.34))]],
+      ['case', ['boolean', ['feature-state', 'on'], false], p.text, ['boolean', ['feature-state', 'over'], false], ['interpolate', ['linear'], 0.25, 0, ['var', 'c'], 1, ['to-color', day ? p.text : '#ffffff']], ['var', 'c']]];
+    const t = ['+', 0.4, ['*', ['get', 't'], tall]], up = (more) => zoom(13, more, 14, ['+', t, more]), sel = st.hood ? st.hood.at : -1, mine = ['==', ['get', 'h'], sel];
+    const lid = tint((c) => mix(c, day ? p.text : '#ffffff', day ? 0.35 : 0.45));
+    return { sel, one, mine, body, lid, up, dim: st.hood ? 0.3 : 0.94, dimLid: st.hood ? 0.25 : 1 };
+  }
+  const SOLID = ['homes-b', 'homes-b-on', 'homes-b-lid', 'homes-b-lid-on'];
+  let drawnWith = '';
+  function colours() {                         // price, rent, rooms, palette or the chosen neighbourhood changed
+    if (!map.getLayer('homes-b')) return;
+    const w = paints(), set = (id, key, v) => map.setPaintProperty(id, `fill-extrusion-${key}`, v), now = JSON.stringify([w.body, w.lid]);
+    if (now !== drawnWith) {
+      drawnWith = now;
+      for (const id of ['homes-b', 'homes-b-on']) set(id, 'color', w.body);
+      for (const id of ['homes-b-lid', 'homes-b-lid-on']) set(id, 'color', w.lid);
+      map.setFilter('homes-b-lid', w.one);
     }
-    return [collection(areas), collection(points), collection(blocks)];
+    if (map.getLayer('homes-whole')) map.setFilter('homes-whole', w.mine);
+    map.setFilter('homes-b-on', w.mine); map.setFilter('homes-b-lid-on', ['all', w.one, w.mine]);
+    set('homes-b', 'opacity', zoom(13, 0, 13.8, w.dim)); set('homes-b-lid', 'opacity', zoom(14, 0, 14.6, w.dimLid));
   }
   let kept = [];                               // what the map looked like before, to put it back
   function draw() {
     if (!st.on || !styled || !data) return;
     quiet(() => {
-      const [areas, points, blocks] = shapes();
+      const [areas, points] = shapes();
       if (map.getSource('homes')) {
-        map.getSource('homes').setData(areas); map.getSource('homes-names').setData(points); map.getSource('homes-blocks').setData(blocks);
+        map.getSource('homes').setData(areas); map.getSource('homes-names').setData(points); colours();
       } else {
         const p = app.palette, layers = map.getStyle().layers, day = p.dark === false;
+        const dim = ['boolean', ['feature-state', 'dim'], false], seen = (v) => ['*', v, ['case', ['==', ['get', 'has'], 1], 1, 0.5], ['case', dim, 0.35, 1]];
         const first = (test) => layers.find(test)?.id, words = first((l) => l.type === 'symbol');
         const ground = map.getLayer('path') ? 'path' : first((l) => /^road/.test(l.id)) || words, below = map.getLayer('buildings-3d') ? 'buildings-3d' : words;
-        map.addSource('homes', { type: 'geojson', data: areas }); map.addSource('homes-names', { type: 'geojson', data: points }); map.addSource('homes-blocks', { type: 'geojson', data: blocks });
+        map.addSource('homes', { type: 'geojson', data: areas }); map.addSource('homes-names', { type: 'geojson', data: points });
+        map.addSource('homes-whole', { type: 'geojson', data: collection(data.hoods.filter((h) => Array.isArray(h.outline)).map((h) => ({ type: 'Feature', properties: { h: h.at }, geometry: { type: 'MultiLineString', coordinates: h.outline } }))) });
+        map.addSource('homes-b', { type: 'geojson', data: solids(), promoteId: 'i', maxzoom: 15, buffer: 32, tolerance: 0.2 });
         map.addLayer({ id: 'homes-fill', type: 'fill', source: 'homes', layout: { 'fill-sort-key': ['-', 0, ['get', 'big']] },
-          paint: { 'fill-color': ['get', 'colour'], 'fill-antialias': false, 'fill-opacity': zoom(14.4, ['case', ['==', ['get', 'has'], 1], 0.86, 0.5], 15.4, ['case', ['==', ['get', 'has'], 1], 0.3, 0.2]) } }, ground);
+          paint: { 'fill-color': ['get', 'colour'], 'fill-antialias': false, 'fill-opacity': zoom(13, seen(0.86), 14, seen(0.5), 15, seen(0.16), 16, seen(0.1)) } }, ground);
         map.addLayer({ id: 'homes-edge', type: 'line', source: 'homes', layout: { 'line-join': 'round' },
-          paint: { 'line-color': ['get', 'edge'], 'line-width': zoom(10, 0.6, 13, 1.2, 16, 2.2), 'line-opacity': ['case', ['boolean', ['feature-state', 'over'], false], 1, 0.75] } }, below);
+          paint: { 'line-color': ['get', 'edge'], 'line-width': zoom(10, 0.6, 13, 1.2, 16, 2), 'line-opacity': ['case', ['boolean', ['feature-state', 'over'], false], 1, dim, 0.4, 0.75] } }, below);
         const picked = ['boolean', ['feature-state', 'on'], false], pinned = ['boolean', ['feature-state', 'pin'], false];
+        const w = paints(), solid = (id, filter, color, base, height, opacity, minzoom) => map.addLayer({ id, type: 'fill-extrusion', source: 'homes-b', minzoom, filter,
+          paint: { 'fill-extrusion-color': color, 'fill-extrusion-base': base, 'fill-extrusion-height': height, 'fill-extrusion-opacity': opacity, 'fill-extrusion-opacity-transition': { duration: 250, delay: 0 }, 'fill-extrusion-vertical-gradient': !day } }, words);
+        solid('homes-b', ['has', 'h'], w.body, 0, w.up(0), zoom(13, 0, 13.8, w.dim), 13);
+        solid('homes-b-lid', w.one, w.lid, w.up(0), w.up(1.2), zoom(14, 0, 14.6, w.dimLid), 14);
+        solid('homes-b-on', w.mine, w.body, 0, w.up(0.3), zoom(13, 0, 13.6, 0.98), 13);
+        solid('homes-b-lid-on', ['all', w.one, w.mine], w.lid, w.up(0.3), w.up(1.6), zoom(14, 0, 14.6, 1), 14);
+        drawnWith = JSON.stringify([w.body, w.lid]);
+        // the chosen neighbourhood keeps its border on top of everything, white over dark
+        map.addLayer({ id: 'homes-under', type: 'line', source: 'homes', layout: { 'line-join': 'round' }, paint: { 'line-color': day ? '#ffffff' : '#000000', 'line-width': zoom(10, 5, 13, 9), 'line-opacity': ['case', picked, 0.5, 0] } }, below);
+        map.addLayer({ id: 'homes-whole', type: 'line', source: 'homes-whole', filter: w.mine, paint: { 'line-color': day ? p.text : '#ffffff', 'line-width': 1.5, 'line-opacity': 0.6, 'line-dasharray': [3, 3] } }, below);
         map.addLayer({ id: 'homes-pick', type: 'line', source: 'homes', layout: { 'line-join': 'round' },
-          paint: { 'line-color': ['case', picked, p.text, p.accent2], 'line-width': zoom(10, 2, 13, 3, 16, 4.5), 'line-opacity': ['case', picked, 1, pinned, 1, ['boolean', ['feature-state', 'over'], false], 0.8, 0] } }, below);
-        map.addLayer({ id: 'homes-blocks', type: 'fill-extrusion', source: 'homes-blocks', minzoom: 14,
-          paint: { 'fill-extrusion-color': ['get', 'colour'], 'fill-extrusion-height': zoom(14, 0, 15, ['get', 'high']), 'fill-extrusion-opacity': zoom(14.2, 0, 14.8, 0.96), 'fill-extrusion-vertical-gradient': !day } }, words);
+          paint: { 'line-color': ['case', picked, day ? p.text : '#ffffff', p.accent2], 'line-width': zoom(10, ['case', picked, 2, 1.5], 13, ['case', picked, 3, 2], 16, ['case', picked, 4.5, 2]), 'line-opacity': ['case', picked, 1, pinned, 1, ['boolean', ['feature-state', 'over'], false], 0.8, 0] } }, below);
         const both = ['format', ['get', 'name'], { 'font-scale': 0.82 }, '\n', {}, ['get', 'value'], { 'font-scale': 1.12 }];
         // a name appears when its own ground is wide enough to be seen (34 points), so no number stands on a neighbour's colour
         const wide = ['step', ['zoom'], ['>=', ['get', 'wide'], 1700]];
@@ -289,7 +401,7 @@ export function startHomes(app) {
         map.addLayer({ id: 'homes-names', type: 'symbol', source: 'homes-names', minzoom: 9.5, filter: wide,
           layout: { 'text-field': ['step', ['zoom'], ['case', ['==', ['get', 'value'], ''], '', both], 13.6, ['case', ['==', ['get', 'value'], ''], ['get', 'name'], both]],
           'text-font': ['Noto Sans Bold'], 'text-size': zoom(10, 10.5, 13, 13.5, 16, 17), 'text-max-width': 9, 'text-line-height': 1.15, 'text-padding': 7, 'symbol-sort-key': ['get', 'n'] },
-          paint: { 'text-color': p.label, 'text-halo-color': fade(p.halo, 0.88), 'text-halo-width': 1.7, 'text-halo-blur': 0.3, 'text-opacity': zoom(15.4, 1, 16.2, 0) } });
+          paint: { 'text-color': ['case', dim, fade(p.label, 0.45), p.label], 'text-halo-color': ['case', dim, fade(p.halo, 0.4), fade(p.halo, 0.88)], 'text-halo-width': 1.7, 'text-halo-blur': 0.3, 'text-opacity': zoom(14.8, 1, 15.4, 0) } });
         soften();
       }
       states();
@@ -311,23 +423,27 @@ export function startHomes(app) {
   }
   function erase() {
     quiet(() => {
-      for (const id of ['homes-names', 'homes-blocks', 'homes-pick', 'homes-edge', 'homes-fill']) if (map.getLayer(id)) map.removeLayer(id);
-      for (const id of ['homes', 'homes-names', 'homes-blocks']) if (map.getSource(id)) map.removeSource(id);
+      for (const id of ['homes-names', ...SOLID, 'homes-pick', 'homes-whole', 'homes-under', 'homes-edge', 'homes-fill']) if (map.getLayer(id)) map.removeLayer(id);
+      for (const id of ['homes', 'homes-names', 'homes-b', 'homes-whole']) if (map.getSource(id)) map.removeSource(id);
       for (const id of HIDE) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'visible');
       if (map.getLayer('place-city')) map.setLayerZoomRange('place-city', 3, 14.5);
       for (const [id, key, v] of kept) if (map.getLayer(id)) map.setPaintProperty(id, key, v);
       kept = [];
     });
-    pens.clearRect(0, 0, tags.width, tags.height); tagged = [];
+    pens.clearRect(0, 0, tags.width, tags.height); tagged = []; last = '';
   }
-  let over = null;
+  let over = null, overB = null;
   function states() {
     quiet(() => {
-      map.removeFeatureState({ source: 'homes' });
+      map.removeFeatureState({ source: 'homes' }); map.removeFeatureState({ source: 'homes-names' });
       for (const h of data.hoods) {
-        const s = { on: h === st.hood && !!st.view, pin: st.view === 'compare' && st.pins.includes(h), over: h === over };
-        if (s.on || s.pin || s.over) map.setFeatureState({ source: 'homes', id: h.at }, s);
+        const on = h === st.hood && !!st.view, dim = st.only ? !st.only.has(h.id) : !!st.hood && !on, s = { on, dim, pin: st.view === 'compare' && st.pins.includes(h), over: h === over };
+        if (s.on || s.pin || s.over || dim) map.setFeatureState({ source: 'homes', id: h.at }, s);
+        if (dim) map.setFeatureState({ source: 'homes-names', id: h.at }, { dim });
       }
+      map.removeFeatureState({ source: 'homes-b' });
+      if (overB) map.setFeatureState({ source: 'homes-b', id: overB.at }, { over: true });
+      if (st.block) map.setFeatureState({ source: 'homes-b', id: st.block.at }, { on: true });
     });
   }
 
@@ -351,43 +467,85 @@ export function startHomes(app) {
       return [cx + x * k, cy - (y * Math.cos(t) + z * Math.sin(t)) * k, deep];
     };
   }
+  // Which buildings get a label is decided when the map rests (and five times a second on the way); in between the chosen ones only move
+  let last = '', chosen = 0;
+  const widths = new Map(), FONT = { one: '700 12.5px Inter, system-ui, sans-serif', two: '600 11.5px Inter, system-ui, sans-serif' };
+  const width = (text, f) => { const k = f + text; if (!widths.has(k)) { pens.font = FONT[f]; widths.set(k, pens.measureText(text).width); } return widths.get(k); };
+  const force = () => { chosen = 0; last = ''; drawTags(); };
+  const roof = (b, z) => ((b.high || 5) * (app.settings.buildings === false ? 0 : num(app.settings.height) ?? 1) + 1) * clamp(z - 13, 0, 1);
+  function tagOf(b, long) {                    // the words on a building: its own price, or a worked out one with a wave before it
+    const v = blockValue(b), guess = v === null && st.by === 'm' && rooms() === '0' && b[st.kind]?.cls === 2 ? num(b[st.kind].m) : null;
+    if (v === null && guess === null) return null;
+    const text = v !== null ? show(v, st.by, false) : `≈${show(guess, 'm', false)}`, nr = clean(b.nr);
+    return { sure: v !== null, text: long ? [nr.length < 9 ? nr : '', text, b.floors ? `${b.floors}F` : ''].filter(Boolean).join(' · ') : text };
+  }
+  function choose(at, W, H, z) {
+    const low = small(), least = low ? 15 : 14.7, long = z >= (low ? 17 : 16.5), guesses = z > (low ? 15.7 : 15.4), most = low ? 26 : 60;
+    tagged = [];
+    if (z < least) return;
+    const v = map.getBounds(), found = [], x0 = Math.floor(v.getWest() / 0.003), x1 = Math.floor(v.getEast() / 0.003), y0 = Math.floor(v.getSouth() / 0.002), y1 = Math.floor(v.getNorth() / 0.002);
+    const look = (b) => {
+      if (st.hood && String(b.hood) !== st.hood.id) return;
+      const s = b[st.kind], one = sure(s);
+      if (!s || (!one && !guesses && b !== st.block && b !== overB)) return;
+      const q = at(b.c, roof(b, z));
+      if (q && q[0] > -30 && q[0] < W + 30 && q[1] > 0 && q[1] < H + 30) found.push([b, q, b === st.block ? 3 : b === overB ? 2 : one ? 1 : 0]);
+    };
+    if ((x1 - x0) * (y1 - y0) > data.cells.size) data.blocks.forEach(look);
+    else for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) data.cells.get(`${x}|${y}`)?.forEach(look);
+    found.sort((a, b) => b[2] - a[2] || (a[2] ? (b[0][st.kind].n || 0) - (a[0][st.kind].n || 0) : (b[0].ground || 0) - (a[0].ground || 0)) || a[0].at - b[0].at);
+    let soft = 0;
+    for (const [b, q, rank] of found) {
+      const t = tagOf(b, long);
+      if (!t || (!t.sure && soft >= most / 2 && rank < 2)) continue;
+      const n = b[st.kind]?.n || 0, k = (t.sure ? (n >= 8 ? 1.16 : n >= 5 ? 1.08 : 1) : 1) * (b === overB ? 1.08 : 1), stem = t.sure ? 9 : 4, air = t.sure ? 5 : 14;
+      const w = (Math.round(width(t.text, t.sure ? 'one' : 'two')) + 18) * k, h = (t.sure ? 24 : 20) * k, x = q[0] - w / 2, y = q[1] - stem - h;
+      if (tagged.some((g) => x < g.x + g.w + air && x + w + air > g.x && y < g.y + g.h + air && y + h + air > g.y)) continue;
+      if (!t.sure && !rank && tagged.some((g) => g.text === t.text && g.b.hood === b.hood && Math.hypot(g.q[0] - q[0], g.q[1] - q[1]) < (z < 16 ? 160 : 60))) continue;
+      if (!t.sure) soft++;
+      tagged.push({ b, x, y, w, h, k, stem, q, rank, ...t });
+      if (tagged.length >= most) break;
+    }
+  }
   function drawTags() {
     if (!st.on || !data || !styled) return;
-    const box = map.getContainer(), W = box.clientWidth, H = box.clientHeight, ratio = Math.min(3, window.devicePixelRatio || 1), z = map.getZoom();
+    const box = map.getContainer(), W = box.clientWidth, H = box.clientHeight, low = small(), ratio = Math.min(low ? 2 : 3, window.devicePixelRatio || 1), z = map.getZoom(), c = map.getCenter(), pad = map.getPadding();
+    const now = [c.lng, c.lat, z, map.getPitch(), map.getBearing(), W, H, ratio, pad.top, pad.bottom, pad.left, pad.right].join();
+    if (now === last) return;
+    last = now;
     if (tags.width !== Math.round(W * ratio) || tags.height !== Math.round(H * ratio)) { tags.width = Math.round(W * ratio); tags.height = Math.round(H * ratio); }
     pens.setTransform(ratio, 0, 0, ratio, 0, 0);
     pens.clearRect(0, 0, W, H);
-    tagged = [];
-    const seen = clamp((z - 14.7) / 0.3, 0, 1);
-    if (!seen) return;
-    const at = lift(), found = [];
-    for (const b of data.blocks) {
-      if (!b.colour) continue;
-      const q = at(b.c, b.high * clamp(z - 14, 0, 1));
-      if (q && q[0] > -40 && q[0] < W + 40 && q[1] > 0 && q[1] < H + 40) found.push([b, q]);
-    }
-    found.sort((a, b) => (b[0] === st.block) - (a[0] === st.block) || (b[0][st.kind]?.n || 0) - (a[0][st.kind]?.n || 0) || a[0].at - b[0].at);
-    const tall = 24, stem = 9;
-    pens.font = '700 12.5px Inter, system-ui, sans-serif';
+    const at = lift(), time = performance.now(), p = app.palette;
+    if (!chosen || time - chosen > 200) { choose(at, W, H, z); chosen = time; }
+    else for (const t of tagged) { const q = at(t.b.c, roof(t.b, z)); t.off = !q; if (q) { t.q = q; t.x = q[0] - t.w / 2; t.y = q[1] - t.stem - t.h; } }
+    const seen = clamp((z - (low ? 15 : 14.7)) / 0.3, 0, 1), soft = clamp((z - (low ? 15.7 : 15.4)) / 0.15, 0, 1);
+    if (!seen || !tagged.length) return;
     pens.textAlign = 'center'; pens.textBaseline = 'middle';
-    for (const [b, q] of found) {
-      const text = show(b.value, st.by, false), w = Math.round(pens.measureText(text).width) + 18, x = q[0] - w / 2, y = q[1] - stem - tall;
-      if (tagged.some((t) => x < t.x + t.w + 5 && x + w + 5 > t.x && y < t.y + tall + 5 && y + tall + 5 > t.y)) continue;
-      tagged.push({ b, x, y, w, h: tall, text, q });
-      if (tagged.length >= 90) break;
-    }
-    pens.globalAlpha = seen;
-    for (const t of tagged.slice().sort((a, b) => b.q[2] - a.q[2])) {
-      const on = t.b === st.block, back = on ? app.palette.text : t.b.colour, x = t.q[0];
-      pens.beginPath(); pens.roundRect(t.x, t.y, t.w, t.h, 12); pens.moveTo(x - 5, t.y + t.h - 0.5); pens.lineTo(x, t.y + t.h + stem - 3); pens.lineTo(x + 5, t.y + t.h - 0.5); pens.closePath();
-      pens.lineWidth = 3; pens.strokeStyle = fade(app.palette.bg, 0.75); pens.stroke();
-      pens.fillStyle = back; pens.fill();
-      pens.fillStyle = ink(back); pens.fillText(t.text, x, t.y + t.h / 2 + 0.75);
+    for (const t of tagged.slice().sort((a, b) => (a.rank > 1 ? a.rank : 0) - (b.rank > 1 ? b.rank : 0) || b.q[2] - a.q[2])) {
+      if (t.off) continue;
+      const on = t.b === st.block, step = data.byId.get(String(t.b.hood))?.colour || p.soft, back = on ? p.text : step, x = t.q[0], cy = t.y + t.h / 2;
+      pens.globalAlpha = t.rank > 1 || t.sure ? seen : soft;
+      pens.beginPath(); pens.roundRect(t.x, t.y, t.w, t.h, t.h / 2);
+      if (t.sure) {
+        pens.moveTo(x - 5, t.y + t.h - 0.5); pens.lineTo(x, t.y + t.h + t.stem - 3); pens.lineTo(x + 5, t.y + t.h - 0.5); pens.closePath();
+        pens.lineWidth = 3; pens.strokeStyle = fade(p.bg, 0.75); pens.stroke();
+        pens.fillStyle = back; pens.fill();
+        pens.fillStyle = ink(back);
+      } else {
+        pens.fillStyle = on ? p.text : fade(p.bg, 0.72); pens.fill();
+        pens.lineWidth = 1; pens.strokeStyle = fade(step, 0.7); pens.stroke();
+        pens.fillStyle = on ? ink(p.text) : fade(p.label, 0.85);
+      }
+      pens.font = t.sure ? FONT.one : FONT.two;
+      if (t.k !== 1) pens.font = pens.font.replace(/([\d.]+)px/, (m, s) => `${(s * t.k).toFixed(2)}px`);
+      pens.fillText(t.text, x, cy + 0.75);
     }
     pens.globalAlpha = 1;
   }
   map.on('render', drawTags);
-  map.on('resize', drawTags);
+  map.on('resize', force);
+  map.on('moveend', () => { if (st.on && data) { force(); if (map.getZoom() > 12) loadBuildings(); } });
 
   async function nearAds() {                   // one number of rooms: the buildings in view need their single ads
     if (!st.on || !data || rooms() === '0' || map.getZoom() < NEAR - 0.4) return;
@@ -399,45 +557,49 @@ export function startHomes(app) {
   map.on('moveend', () => {
     if (!st.on) return;
     nearAds();
-    const now = map.getZoom() >= NEAR;
-    if (now !== near) { near = now; legend(); }
   });
 
   // ---------- touching the map
   function hit(point) {
-    const t = tagged.find((g) => point.x > g.x - 6 && point.x < g.x + g.w + 6 && point.y > g.y - 6 && point.y < g.y + g.h + 10);
-    if (t) return { block: t.b };
-    const layers = ['homes-blocks', 'homes-fill'].filter((id) => map.getLayer(id));
+    if (!data) return null;
+    const pad = small() ? 22 : 0, near = tagged.filter((g) => !g.off).map((g) => [g, Math.max(0, Math.abs(point.x - g.q[0]) - Math.max(g.w / 2 + 5, pad)) + Math.max(0, Math.abs(point.y - g.y - g.h / 2) - Math.max(g.h / 2 + 5, pad)), Math.hypot(point.x - g.q[0], point.y - g.y - g.h / 2)]).filter((g) => !g[1]).sort((a, b) => a[2] - b[2])[0];
+    if (near) return { block: near[0].b };
+    const layers = ['homes-b-on', 'homes-b', 'homes-fill'].filter((id) => map.getLayer(id));
     const found = layers.length ? map.queryRenderedFeatures([point.x, point.y], { layers }) : [];
-    const b = map.getZoom() >= NEAR && found.find((f) => f.layer.id === 'homes-blocks');
-    if (b) return { block: data.blockById.get(b.properties.block) };
+    const s = map.getZoom() >= NEAR && found.find((f) => f.layer.id !== 'homes-fill'), b = s && data.blocks[s.properties.i];
+    if (b && (b.res !== 0 || b[st.kind] || b.nr || b.name)) return { block: b };
+    if (b) return { hood: data.byId.get(String(b.hood)) };
     const h = found.filter((f) => f.layer.id === 'homes-fill').map((f) => data.byId.get(String(f.properties.hood))).filter(Boolean).sort((x, y) => x.size - y.size)[0];
     return h ? { hood: h } : null;
   }
   const driving = () => !!document.querySelector('#sheet .tv-bar');
+  function back() {                            // one step: building, neighbourhood, city
+    if (st.view === 'hood' && st.block) openHood(st.hood); else if (st.view) closePanel();
+  }
   map.on('click', (e) => {
     if (!st.on || !data || driving()) return;
     const f = quiet(() => hit(e.point));
-    if (!f) { if (st.view === 'hood') closePanel(); return; }
-    if (f.block) openBlock(f.block); else openHood(f.hood);
+    if (!f) { back(); return; }
+    if (f.block) openBlock(f.block); else if (st.block && f.hood === st.hood) back(); else openHood(f.hood);
     if (small()) {                             // what was touched must not vanish behind the sheet
-      const free = map.getContainer().clientHeight - panel.offsetHeight;
-      if (e.point.y > free - 40) map.panBy([0, e.point.y - free * 0.72], { duration: 500 });
+      const H = map.getContainer().clientHeight, free = H - (panel.classList.contains('low') ? 180 : panel.classList.contains('full') ? H * 0.92 : H * 0.52), top = 195;
+      if (e.point.y > free - 50 || e.point.y < top + 40) map.panBy([0, e.point.y - (top + free) / 2 - 20], { duration: 500 });
+      setTimeout(measure, 340);
     }
   });
   map.on('mousemove', (e) => {
     if (!st.on || !data || e.originalEvent.buttons) return;
-    const f = quiet(() => hit(e.point)), h = f?.hood || null;
+    const f = quiet(() => hit(e.point)), touch = matchMedia('(hover: none)').matches, h = (!touch && f?.hood) || null, b = (!touch && f?.block) || null;
     map.getCanvas().style.cursor = f ? 'pointer' : '';
-    if (h !== over) { over = h; states(); }
+    if (h !== over || b !== overB) { const other = b !== overB; over = h; overB = b; states(); if (other) force(); }
   });
-  map.on('mouseout', () => { if (over) { over = null; if (st.on) states(); } });
+  map.on('mouseout', () => { if (over || overB) { over = overB = null; if (st.on) { states(); force(); } } });
 
   // ---------- flying
   const small = () => matchMedia('(max-width: 599px)').matches;
   function room() {                            // the part of the screen that is free
     const box = map.getContainer(), W = box.clientWidth, H = box.clientHeight, open = !!st.view, low = small();
-    const p = low ? { top: 180, bottom: open ? Math.round(H * 0.52) + 16 : 40, left: 24, right: 74 } : { top: 200, bottom: 50, left: 40, right: open ? 500 : 90 };
+    const p = low ? { top: 180, bottom: open ? (panel.classList.contains('low') ? 190 : Math.round(H * 0.52)) + 16 : 40, left: 24, right: 74 } : { top: 200, bottom: 50, left: 40, right: open ? 500 : 90 };
     if (p.top + p.bottom > H - 90) p.top = Math.max(0, H - 90 - p.bottom);
     if (p.left + p.right > W - 90) { p.left = 10; p.right = Math.max(10, W - 110); }
     return p;
@@ -448,7 +610,7 @@ export function startHomes(app) {
   }
   function flyBlock(b) {
     const p = room();
-    map.flyTo({ center: b.c, zoom: Math.max(17, Math.min(18, map.getZoom())), pitch: 55, offset: [(p.left - p.right) / 2, (p.top - p.bottom) / 2], duration: 1800, essential: true });
+    map.flyTo({ center: b.c, zoom: Math.max(17, Math.min(18, map.getZoom())), pitch: small() ? 45 : 55, offset: [(p.left - p.right) / 2, (p.top - p.bottom) / 2], duration: 1800, essential: true });
   }
 
   // ---------- the bar at the top
@@ -470,17 +632,21 @@ export function startHomes(app) {
   const roomSeg = choice('rooms', 'Rooms', [['0', 'All', 'All rooms'], ['1', '1', '1 room'], ['2', '2', '2 rooms'], ['3', '3', '3 rooms'], ['4', '4+', '4 rooms and more']], () => rooms(), (id) => { if (free()) st.by = 'm'; st.rooms = id; nearAds(); });
   const bySeg = choice('by', 'What the colours show', Object.entries(BY).map(([id, t]) => [id, t[0], t[1]]), () => st.by, (id) => { st.by = id; st.sort = id; st.down = true; nearAds(); });
   const legendBox = el('div', 'hm-legend'), note = el('p', 'hm-note'), low = el('div', 'hm-low'), top = el('div', 'hm-top');
-  legendBox.setAttribute('role', 'img');
+  legendBox.setAttribute('role', 'button'); legendBox.tabIndex = 0; legendBox.title = 'The whole city';
+  const cityView = () => (st.view === 'city' ? closePanel() : open('city'));
+  legendBox.onclick = cityView; legendBox.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); cityView(); } };
+  const cityButton = press('hm-pill', '', cityView);
+  cityButton.append(sign('city'), el('span', '', 'City'));
   const rankButton = press('hm-pill', '', () => (st.view === 'rank' ? closePanel() : open('rank'))), compareButton = press('hm-pill', '', () => (st.view === 'compare' ? closePanel() : open('compare')));
   rankButton.append(sign('rank'), el('span', '', 'Ranking')); compareButton.append(sign('compare'), el('span', '', 'Compare'));
   const pills = el('div', 'hm-pills');
-  pills.append(rankButton, compareButton);
+  pills.append(cityButton, rankButton, compareButton);
   top.append(kindSeg, roomSeg, bySeg); low.append(legendBox, note, pills); bar.append(top, low);
   document.body.append(bar);
 
   function legend() {
     if (!data) return;
-    const s = near && st.by === 'n' ? blockScale : scale, steps = el('div', 'hm-steps'), cuts = el('div', 'hm-cuts');
+    const s = scale, steps = el('div', 'hm-steps'), cuts = el('div', 'hm-cuts');
     for (const c of s.colours) { const i = el('i'); i.style.background = c; steps.append(i); }
     s.cuts.forEach((c, i) => { const t = el('span', '', st.by === 'change' ? (c ? `${c > 0 ? '+' : '−'}${Math.abs(c)}%` : '0') : show(c, st.by, false)); t.style.left = `${((i + 1) / s.colours.length) * 100}%`; cuts.append(t); });
     legendBox.replaceChildren(steps, cuts);
@@ -490,13 +656,13 @@ export function startHomes(app) {
     kindSeg.sync(); roomSeg.sync(); bySeg.sync();
     roomSeg.classList.toggle('quiet', free());
     compareButton.lastChild.textContent = st.pins.length ? `Compare ${st.pins.length}` : 'Compare';
-    rankButton.setAttribute('aria-pressed', String(st.view === 'rank')); compareButton.setAttribute('aria-pressed', String(st.view === 'compare'));
+    cityButton.setAttribute('aria-pressed', String(st.view === 'city')); rankButton.setAttribute('aria-pressed', String(st.view === 'rank')); compareButton.setAttribute('aria-pressed', String(st.view === 'compare'));
     if (!data) return;
     const n = num(data.apartments) ?? num(data.listings), from = data.from && monthName(data.from, true), to = data.to && monthName(data.to, true);
     const span = from && to ? (from.slice(-4) === to.slice(-4) ? `${from.slice(0, -5)} to ${to}` : `${from} to ${to}`) : '';
     note.textContent = ['Live and archived', span, n !== null ? `${whole(n)} ads` : ''].filter(Boolean).join(', ');
   }
-  function refresh() { if (data) rescale(); syncBar(); draw(); legend(); render(); address(); }
+  function refresh() { if (data) rescale(); syncBar(); draw(); legend(); render(); address(); force(); }
 
   // ---------- the panel
   const panel = el('aside', 'card hm-panel'), head = el('header', 'hm-head'), fixed = el('div', 'hm-fixed'), body = el('div', 'hm-body'), tip = el('div', 'hm-tip');
@@ -509,7 +675,8 @@ export function startHomes(app) {
   function open(view) {
     if (view !== st.view && document.getElementById('studio')?.classList.contains('open')) document.querySelector('#studio .st-close')?.click();
     const first = !st.view;
-    st.view = view;
+    if (view !== 'hood') { st.hood = null; st.block = null; }
+    st.view = view; st.only = null; overB = null;
     panel.inert = false;
     panel.classList.add('open'); document.body.classList.add('homes-panel');
     if (first) panel.classList.remove('full');
@@ -519,20 +686,22 @@ export function startHomes(app) {
   function closePanel() {
     if (!st.view) return;
     const within = panel.contains(document.activeElement);
-    st.view = ''; st.hood = null; st.block = null; st.back = ''; shown = '';
-    panel.inert = true; panel.classList.remove('open', 'full'); panel.style.height = ''; document.body.classList.remove('homes-panel');
+    st.view = ''; st.hood = null; st.block = null; st.back = ''; st.only = null; overB = null; shown = '';
+    panel.inert = true; panel.classList.remove('open', 'full', 'low'); panel.style.height = ''; document.body.classList.remove('homes-panel');
     refresh(); states();
     if (within) button.focus({ preventScroll: true });
   }
   function openHood(h, fly) {
-    st.hood = h; st.block = null; st.listAll = false;
-    open('hood');
+    if (st.hood !== h) st.listAll = false;
+    st.hood = h; st.block = null; panel.classList.remove('low');
+    open('hood'); loadBuildings();
     if (fly) flyHood(h);
     loadAds(h.id).then(() => { if (st.hood === h && st.view === 'hood') render(); });
   }
   function openBlock(b, fly) {
     const h = data.byId.get(String(b.hood));
     if (!h) return;
+    if (small() && (!st.view || panel.classList.contains('low'))) panel.classList.add('low');
     st.hood = h; st.block = b;
     open('hood');
     if (fly) flyBlock(b);
@@ -546,7 +715,7 @@ export function startHomes(app) {
     shown = what;
     tip.classList.remove('on');
     body.replaceChildren(); head.replaceChildren(); fixed.replaceChildren();
-    try { (st.view === 'rank' ? rankView : st.view === 'compare' ? compareView : hoodView)(); } catch (e) { console.warn('homes', e); }
+    try { (st.view === 'rank' ? rankView : st.view === 'compare' ? compareView : st.view === 'city' ? cityView2 : hoodView)(); } catch (e) { console.warn('homes', e); }
     body.scrollTop = y;
     if (key && same) panel.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   }
@@ -581,15 +750,37 @@ export function startHomes(app) {
     return s?.rooms?.[r] || null;
   }
 
+  function extra(make) { try { const e = make(); return e instanceof Node ? e : null; } catch (e) { console.warn('homes-cards', e); return null; } }
+  function cityView2() {                       // the whole city
+    const s = data.city?.[st.kind], r = rooms(), v = r === '0' ? s : s?.rooms?.[r];
+    title('Ulaanbaatar', `${whole(data.hoods.filter((h) => value(h, 'm', st.kind, '0') !== null).length)} neighbourhoods with a price`);
+    const hero = el('div', 'hm-hero'), line = el('div', 'hm-hero-line'), big = el('strong'), unit = el('span', '', st.kind === 'rent' ? 'per m² a month' : 'per m²');
+    if (num(v?.m) !== null) big.append(short(v.m, true), el('small', '', ' ₮')); else big.textContent = '–';
+    if (r !== '0') unit.prepend(el('b', '', roomWord(r)));
+    line.append(big, unit); hero.append(line);
+    const facts = el('dl', 'hm-facts');
+    for (const [label, text] of [[st.kind === 'rent' ? 'Rent' : 'Flat', show(v?.price, 'price')], ['Size', show(v?.size, 'size')], ['Ads', show(v?.n, 'n')], ['Live now', show(v?.live, 'n')]]) { const d = el('div'); d.append(el('dt', '', label), el('dd', text === '–' ? 'none' : '', text)); facts.append(d); }
+    const more = cards?.cityExtras && extra(() => cards.cityExtras(ctx()));
+    if (more) body.append(more); else body.append(hero, facts);
+    if (s?.rooms) roomBars(s.rooms);
+    if (s?.months?.length > 1) part('Months', 'price per m² and number of ads').append(monthChart(s.months));
+    body.append(el('p', 'hm-foot', 'Asking prices from ads, not sale prices.'));
+  }
+
   function hoodView() {
     const h = st.hood, b = st.block, r = rooms(), s = current(h, b), all = b ? current(h) : null;
     const city = r === '0' ? num(data.city?.[st.kind]?.m) : num(data.city?.[st.kind]?.rooms?.[r]?.m);
     const back = b ? () => { openHood(h); } : st.back ? () => { const v = st.back; st.back = ''; st.hood = null; open(v); } : null;
     title(b ? blockName(b) : nameOf(h), b ? nameOf(h) : subOf(h), back);
 
+    if (b) {
+      if (small()) { const more = press('hm-more', 'More', () => { panel.classList.remove('low'); setTimeout(measure, 320); }); head.insertBefore(more, head.lastChild); }
+      const card = cards?.buildingCard && extra(() => cards.buildingCard(ctx(), asB(b)));
+      if (card) { body.append(card); return; }
+    }
     // the one big number
     const hero = el('div', 'hm-hero'), big = el('strong');
-    if (num(s?.m) !== null) { big.append(short(s.m, true), el('small', '', ' ₮')); } else big.textContent = '–';
+    if (num(s?.m) !== null) { big.append((s.cls === 2 ? '≈' : '') + short(s.m, s.cls !== 2), el('small', '', ' ₮')); } else big.textContent = '–';
     const line = el('div', 'hm-hero-line'), unit = el('span', '', st.kind === 'rent' ? 'per m² a month' : 'per m²');
     if (r !== '0') unit.prepend(el('b', '', roomWord(r)));
     line.append(big, unit); hero.append(line);
@@ -626,7 +817,7 @@ export function startHomes(app) {
     fact('Size', show(s?.size, 'size'));
     fact('Ads', show(s?.n, 'n'));
     fact('Live now', show(s?.live, 'n'));
-    if (b) { fact('Floors', b.floors ? String(b.floors) : '–'); fact('Built', b.year ? String(b.year) : '–'); fact('Number', clean(b.nr) || '–'); fact('Yield', b.sale && b.rent && b.sale.m ? show((b.rent.m * 1200) / b.sale.m, 'yield') : '–'); }
+    if (b) { fact('Floors', b.floors ? String(b.floors) : '–'); fact('Built', b.year ? String(b.year) : '–'); fact('Number', clean(b.nr) || '–'); fact('Yield', sure(b.sale) && sure(b.rent) && b.sale.m ? show((b.rent.m * 1200) / b.sale.m, 'yield') : '–'); }
     else { fact('Days online', show((r === '0' ? s : h[st.kind])?.days, 'days')); fact('Yield', show(h.yield, 'yield')); fact('Floors', span(h.levels)); fact('Built', span(h.year)); }
     body.append(facts);
 
@@ -638,7 +829,8 @@ export function startHomes(app) {
       const c = r === '0' && !b ? num(s.change) : null;
       part('Months', c === null ? 'price per m² and number of ads' : `${signed(c)} from first to last full month`).append(monthChart(s.months));
     }
-    if (!b && h.blocks.length) blockList(h);
+    const more = !b && cards?.hoodExtras && extra(() => cards.hoodExtras(ctx(), h));
+    if (more) body.append(more); else if (!b && h.blocks.length) blockList(h);
     cloud(h, b);
     if (!b) body.append(el('p', 'hm-foot', `${h.buildings ? `${whole(h.buildings)} buildings. ` : ''}Asking prices from ads, not sale prices.`));
   }
@@ -731,7 +923,7 @@ export function startHomes(app) {
 
   function blockList(h) {
     const by = st.by === 'price' ? 'price' : 'm', r = rooms(), pick = (b) => (r === '0' ? b[st.kind] : roomsOf.get(`${b.id}|${st.kind}|${r}`));
-    const list = h.blocks.map((b) => [b, pick(b)]).filter((x) => num(x[1]?.[by]) !== null).sort((a, b) => (b[1][by] - a[1][by]) * (st.listDown ? 1 : -1));
+    const list = h.blocks.filter((b) => sure(b[st.kind])).map((b) => [b, pick(b)]).filter((x) => num(x[1]?.[by]) !== null).sort((a, b) => (b[1][by] - a[1][by]) * (st.listDown ? 1 : -1));
     if (!list.length) return;
     const s = part(`Buildings`, ''), top = Math.max(...list.map((x) => x[1][by]));
     const turn = press('hm-turn', '', () => { st.listDown = !st.listDown; render(); });
@@ -741,7 +933,7 @@ export function startHomes(app) {
     for (const [b, v] of st.listAll ? list : list.slice(0, few)) {
       const row = press('hm-item', '', () => openBlock(b, true)), words = el('span', 'hm-words');
       words.append(el('b', '', blockName(b)), el('small', '', [b.floors ? `${b.floors} ${b.floors === 1 ? 'floor' : 'floors'}` : '', b.year ? String(b.year) : '', `${whole(v.n)} ads`].filter(Boolean).join(' · ')));
-      row.append(words, meter(v[by] / top, colourOf(by === st.by ? v[by] : null) || ''), el('b', 'hm-v', show(v[by], by, false)));
+      row.append(words, meter(v[by] / top, h.colour || ''), el('b', 'hm-v', show(v[by], by, false)));
       s.append(row);
     }
     if (list.length > few) { const more = press('hm-wide', st.listAll ? 'Show fewer' : `Show all ${list.length}`, () => { st.listAll = !st.listAll; render(); }); more.dataset.key = 'more'; s.append(more); }
@@ -910,7 +1102,8 @@ export function startHomes(app) {
     if (!pull) return;
     const go = e.clientY - pull.y, fast = Math.abs(go) / Math.max(1, performance.now() - pull.t) > 0.5, was = panel.classList.contains('full'), h = panel.offsetHeight / innerHeight;
     panel.style.transition = ''; panel.style.height = '';
-    if (!pull.moved && e.type === 'pointerup') panel.classList.toggle('full');
+    if (panel.classList.contains('low')) { if (go > 40) { pull = null; closePanel(); return; } if (go < -10 || !pull.moved) panel.classList.remove('low'); }
+    else if (!pull.moved && e.type === 'pointerup') panel.classList.toggle('full');
     else if (go > 0 && (h < 0.32 || (fast && !was))) { pull = null; closePanel(); return; }
     else panel.classList.toggle('full', fast ? go < 0 : h > 0.7);
     pull = null; setTimeout(measure, 320);
@@ -1007,7 +1200,7 @@ export function startHomes(app) {
       return false;
     } finally { clearTimeout(slow); }
     if (!st.on) return false;                  // switched off again while loading
-    near = map.getZoom() >= NEAR;
+    if (map.getZoom() > 12) loadBuildings();
     lookAt(); refresh();
     const c = map.getCenter(), away = Math.hypot((c.lng - CITY[0]) * 75, (c.lat - CITY[1]) * 111);
     if (!still && (away > 35 || map.getZoom() < 9)) flyCity();
@@ -1016,14 +1209,14 @@ export function startHomes(app) {
   }
   function turnOff() {
     closePanel();
-    st.on = false; over = null;
+    st.on = false; over = overB = null;
     erase(); lookAt(); address(); find.hidden = true;
     map.getCanvas().style.cursor = '';
   }
 
   app.on('style', () => { styled = true; draw(); });
-  for (const n of ['palette', 'settings']) app.on(n, () => { if (st.on && data) { rescale(); legend(); render(); } });
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && st.view && !e.defaultPrevented && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) closePanel(); });
+  for (const n of ['palette', 'settings']) app.on(n, () => { if (st.on && data) { rescale(); legend(); render(); force(); } });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && st.view && !e.defaultPrevented && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) back(); });
   let sized = 0;
   addEventListener('resize', () => { clearTimeout(sized); sized = setTimeout(() => { render(); measure(); }, 150); });
   addEventListener('hashchange', () => { const m = /[#&]home=([^&]{1,200})/.exec(location.hash); if (m && quiet(() => decodeURIComponent(m[1])) !== (st.hood?.id || 'all')) { if (st.on && data) { const h = data.byId.get(quiet(() => decodeURIComponent(m[1]), '')); if (h) openHood(h); } else readAddress(location.hash); } });
