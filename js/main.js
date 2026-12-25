@@ -1,9 +1,9 @@
 // Holds the parts together: the map, the current colours, the events between the parts. The rules are in CONTRACT.md.
-import { PALETTES, makeStyle } from './style.js';
-import { addIcons, svg } from './icons.js';
-import { startHud } from './hud.js';
-import { startTravel } from './travel.js';
-import { startStudio, readLink } from './studio.js';
+import { PALETTES, makeStyle } from './style.js?v=3';
+import { addIcons, svg } from './icons.js?v=3';
+import { startHud } from './hud.js?v=3';
+import { startTravel } from './travel.js?v=3';
+import { startStudio, readLink } from './studio.js?v=3';
 
 const $ = (id) => document.getElementById(id);
 const PLACES = [['Ulaanbaatar', 106.9176, 47.9185, 15.2, 60, -18], ['Tokyo', 139.7005, 35.6595, 15.4, 62, 30], ['New York', -73.9857, 40.7484, 14.8, 62, 28],
@@ -41,7 +41,8 @@ function button(icon, label, press) {
 }
 
 dress();
-const linked = location.hash.length > 1;      // somebody shared a view: stay there
+const hash = location.hash;                    // as it came: the map writes its own view into it at once
+const linked = hash.length > 1;                // somebody shared a view: stay there
 const first = PLACES[0];
 app.map = new maplibregl.Map({
   container: 'map', style: makeStyle(app.palette, app.settings), center: [first[1], first[2]], zoom: first[3] - 1.4, pitch: 30, bearing: first[5] - 25,
@@ -77,4 +78,4 @@ const open = () => {
 };
 map.once('load', open);
 setTimeout(open, 6000);
-try { readLink(app); } catch (e) { console.warn(e); }
+try { readLink(app, hash); } catch (e) { console.warn(e); }

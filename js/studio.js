@@ -1,6 +1,6 @@
 // The studio: styles, colours, look, saving and pictures.
-import { PALETTES, makeStyle } from './style.js';
-import { svg, addIcons } from './icons.js';
+import { PALETTES, makeStyle } from './style.js?v=3';
+import { svg, addIcons } from './icons.js?v=3';
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const STORE = 'neon-streets.styles';
@@ -118,8 +118,8 @@ function makeLink(app) {
 }
 
 /** Applies a shared link (#s=...) if the address has one. Gives true when something was applied. */
-export function readLink(app) {
-  const m = /[#&]s=([\w-]{4,6000})(?:&|$)/.exec(location.hash);
+export function readLink(app, hash = location.hash) {
+  const m = /[#&]s=([\w-]{4,6000})(?:&|$)/.exec(hash);
   if (!m) return false;
   let data;
   try { data = decode(m[1]); } catch { return false; }
@@ -128,7 +128,7 @@ export function readLink(app) {
   if (Object.keys(settings).length) app.setSettings(settings);
   if (typeof data.p === 'string') { if (has(PALETTES, data.p)) app.setPalette(data.p); }
   else { const p = safePalette(data.p); if (p) app.setPalette(p); }
-  if (Array.isArray(data.v) && !/[#&]at=/.test(location.hash)) {
+  if (Array.isArray(data.v) && !/[#&]at=/.test(hash)) {
     const now = app.map.getCenter(), v = data.v;
     app.map.jumpTo({
       center: [clamp(v[0], -180, 180, now.lng), clamp(v[1], -85, 85, now.lat)],
