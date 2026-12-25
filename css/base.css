@@ -29,3 +29,5 @@ body.clean #search, body.clean #side, body.clean #hud, body.clean #sheet, body.c
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 body.clean #studio *, body.clean #sheet *, body.clean #side *, body.clean #hud * { pointer-events: none !important; }
+
+[hidden] { display: none !important; }

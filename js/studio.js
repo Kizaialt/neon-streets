@@ -550,7 +550,7 @@ export function startStudio(app) {
     }
     $$('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === s.lang)));
     $$('[data-size]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.size === size)));
-    if (!titleTyped && document.activeElement !== titleText) titleText.value = cityName(app, place);
+    if (!titleTyped && document.activeElement !== titleText) titleText.value = String(cityName(app, place) || '').replace(/[\u1800-\u18af\u202f\u200c\u200d]+/g, ' ').replace(/\s+/g, ' ').trim();
   }
   app.on('palette', sync);
   app.on('settings', sync);

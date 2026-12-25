@@ -142,7 +142,8 @@ export function makeStyle(palette, settings) {
   const tall = Math.max(0, Number.isFinite(Number(s.height)) ? Number(s.height) : 1);
   const name = s.lang === 'en'
     ? ['coalesce', get('name:en'), get('name_en'), get('name:latin'), get('name')]
-    : ['coalesce', get('name'), get('name_en')];
+    // A few places carry two scripts in one name (Ulaanbaatar): there the plain one is taken
+    : ['case', ['all', ['has', 'name'], ['has', 'name:mn'], ['in', ['to-string', get('name:mn')], ['to-string', get('name')]]], get('name:mn'), ['coalesce', get('name'), get('name_en')]];
 
   const colour = {
     ...p,

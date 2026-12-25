@@ -41,6 +41,7 @@ function button(icon, label, press) {
 }
 
 dress();
+const linked = location.hash.length > 1;      // somebody shared a view: stay there
 const first = PLACES[0];
 app.map = new maplibregl.Map({
   container: 'map', style: makeStyle(app.palette, app.settings), center: [first[1], first[2]], zoom: first[3] - 1.4, pitch: 30, bearing: first[5] - 25,
@@ -72,7 +73,7 @@ const open = () => {
   const cover = $('start');
   cover.classList.add('off');
   setTimeout(() => cover.remove(), 900);
-  if (!location.hash) map.flyTo({ zoom: first[3], pitch: first[4], bearing: first[5], duration: 3800, essential: true });
+  if (!linked) map.flyTo({ zoom: first[3], pitch: first[4], bearing: first[5], duration: 3800, essential: true });
 };
 map.once('load', open);
 setTimeout(open, 6000);
